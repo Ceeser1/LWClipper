@@ -158,7 +158,8 @@ test('the editor windows\' hints are in their Info pop-up, not in the window', (
   const pops = [...HTML.matchAll(/<div class="info-tip__pop">([\s\S]*?)\n\s*<\/div>\n\s*<\/div>/g)].map((m) => m[1]);
   // V4.7. And Obscure and Pixelate's.
   // V4.10. And the Transitions window's.
-  assert.equal(pops.length, 7, 'Crop and Mask, Crop Render Frame, Bar, Shape, Text, the covers and Transitions');
+  // V5.6. And the Loop Editor's.
+  assert.equal(pops.length, 8, 'Crop and Mask, Crop Render Frame, Bar, Shape, Text, the covers, Transitions and the Loop Editor');
   const inPops = pops.join('\n');
   for (const id of ['cropHint', 'cropPanHint', 'placeHint', 'placeZoomHint', 'maskHint', 'maskZoomHint',
     'cropKeysHint', 'renderHint', 'shapeHint', 'textHint']) {

@@ -4429,6 +4429,130 @@ const timelineModel = (() => {
     return normalizeJoins(next);
   }
 
+  // ---- V5.6. Loop ----
+  //
+  // What the Loop Editor's Confirm does to the timeline. The window finds
+  // the stretch of a video track that plays round without a jump, as a
+  // second of its source and a length; here that stretch is either what the
+  // track is cut down to, or a copy of it on a row of its own. The user:
+  // "Copy will create a new video layer with the cut-out loop as the video
+  // track original stays untouched, cut only cuts the original track right
+  // inside the layer", and of the cut, "trimming only, the user can manually
+  // remove prior/after parts of the track".
+  //
+  // The track's group goes with it, as it does for a trim, a split and a
+  // copy: a picture looped without its sound would be the one gesture that
+  // tears a pair apart.
+
+  /** Whether a track can be looped: a video file's, and not a piece of a join. */
+  function loopable(layer) {
+    return !!layer && layer.type === 'video' && layer.kind === 'media' && !!layer.src && !layer.joinId;
+  }
+
+  /**
+   * Where on the timeline the stretch of `layer` from source second `from`
+   * for `seconds` of source lies, held inside the track: { start, end,
+   * sourceIn, duration }, or null when that is no longer than a clip can be.
+   */
+  function loopSpan(layer, from, seconds) {
+    if (!loopable(layer)) return null;
+    const speed = speedOf(layer);
+    const first = layer.sourceIn;
+    const last = layer.sourceIn + layer.duration * speed;
+    const a = clamp(Number(from), first, last);
+    const b = clamp(a + Number(seconds), first, last);
+    const start = round(layer.start + (a - first) / speed);
+    const duration = round((b - a) / speed);
+    if (!(duration >= MIN_LAYER_SPAN)) return null;
+    return { start, end: round(start + duration), sourceIn: round(a), duration };
+  }
+
+  /**
+   * One layer cut down to the stretch of the timeline from `start` to `end`,
+   * the way dragging both of its edges there would, or null when it has
+   * nothing in that stretch. An end that was cut carries no fade and no
+   * transition, as a split's cut ends carry none: a loop that fades in is
+   * not a loop.
+   */
+  function loopPiece(l, start, end) {
+    const a = Math.max(start, l.start);
+    const b = Math.min(end, endOf(l));
+    if (b - a < MIN_LAYER_SPAN) return null;
+    let one = [l];
+    one = trimLayer(one, l.id, 'end', b);
+    one = trimLayer(one, l.id, 'start', a);
+    const out = one[0];
+    const cutIn = out.start - l.start > 1e-6;
+    const cutOut = endOf(l) - endOf(out) > 1e-6;
+    return {
+      ...out,
+      ...(cutIn ? { fadeIn: 0, fadeInCurve: 'linear', fadeInTransition: null } : {}),
+      ...(cutOut ? { fadeOut: 0, fadeOutCurve: 'linear', fadeOutTransition: null } : {}),
+    };
+  }
+
+  /** The members of `id`'s group cut to `span`, the track itself to the very frame. */
+  function loopPieces(layers, id, span) {
+    const pieces = new Map();
+    for (const member of groupOf(layers, id)) {
+      const piece = loopPiece(member, span.start, span.end);
+      if (!piece) continue;
+      // The track itself by the source second it was asked for, not by the
+      // timeline's rounding of it: that second is a frame's own.
+      pieces.set(member.id, member.id === id
+        ? { ...piece, start: span.start, sourceIn: span.sourceIn, duration: span.duration }
+        : piece);
+    }
+    return pieces;
+  }
+
+  /**
+   * "Cut original": the track, and its group with it, cut down to the loop
+   * where it stands. Hands back the list it was given when there is no such
+   * stretch.
+   */
+  function loopCut(layers, id, from, seconds) {
+    const span = loopSpan(layerById(layers, id), from, seconds);
+    if (!span) return layers;
+    const pieces = loopPieces(layers, id, span);
+    if (!pieces.has(id)) return layers;
+    return arrangeLanes(layers.map((l) => pieces.get(l.id) || l));
+  }
+
+  /**
+   * "Copy from original": the loop as a new clip on a new row straight above
+   * the track's own, at the moment it has in the track, which is left as it
+   * is. Its group's part of the loop comes too, a picture on a new row above
+   * its own and a sound on a new row under its own, as a group of their own.
+   * Hands back { layers, id: the copy's }, with the list it was given and no
+   * id when there is no such stretch.
+   */
+  function loopCopy(layers, id, from, seconds) {
+    const settled = arrangeLanes(layers);
+    const span = loopSpan(layerById(settled, id), from, seconds);
+    if (!span) return { layers, id: null };
+    const pieces = loopPieces(settled, id, span);
+    if (!pieces.has(id)) return { layers, id: null };
+    const groupId = pieces.size > 1 ? newGroupId() : null;
+    let next = settled;
+    let copyId = null;
+    for (const type of ['video', 'audio']) {
+      const mine = [...pieces.values()].filter((p) => p.type === type);
+      // From the lowest row up, so a row put in never renumbers one still to come.
+      const lanes = [...new Set(mine.map((p) => p.lane))].sort((x, y) => y - x);
+      for (const lane of lanes) {
+        const onto = type === 'video' ? lane : lane + 1;
+        next = insertLane(next, type, onto);
+        for (const piece of mine.filter((p) => p.lane === lane)) {
+          const fresh = newId();
+          if (piece.id === id) copyId = fresh;
+          next = [...next, { ...piece, id: fresh, lane: onto, groupId, joinId: null, locked: false }];
+        }
+      }
+    }
+    return { layers: arrangeLanes(next), id: copyId };
+  }
+
   return {
     MIN_LAYER_SPAN,
     createLayer,
@@ -4618,6 +4742,11 @@ const timelineModel = (() => {
     pasteInto,
     trimRange,
     trimGroup,
+    // V5.6.
+    loopable,
+    loopSpan,
+    loopCut,
+    loopCopy,
     JOIN_EPS,
     newJoinId,
     joinOf,

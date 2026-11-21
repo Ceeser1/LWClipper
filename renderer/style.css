@@ -6806,3 +6806,662 @@ body.advanced .media-section {
   margin: 0 10px;
   color: #6e6e78;
 }
+
+/* ---- V5.6. The Loop Editor ---- */
+
+/* As a modal it is no wider than it needs; out in its own window it is the
+   window's width like every other. */
+.modal > .modal__panel--loop {
+  width: 880px;
+  max-width: calc(100vw - 40px);
+}
+
+.modal__panel--loop:focus {
+  outline: none;
+}
+
+/* The settings, and the moments under the picture: as wide as the picture,
+   so what each is called starts at its left side and its slider and box end
+   at its right. The user: "All settings text should be left-bound, settings
+   slider and editboxes right-bound (use the preview frame left/right as
+   anchors) ... They can extend over the preview borders". Wider than the
+   picture where they do not fit in it, and then still centred on it. */
+.loop-settings,
+.loop-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: max-content;
+  min-width: min(var(--loop-wide, 700px), 100%);
+  max-width: 100%;
+  margin: 0 auto 10px;
+  text-align: left;
+}
+
+.loop-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.loop-row__label {
+  color: #b8b8c0;
+  text-align: left;
+}
+
+label.loop-row__label {
+  cursor: pointer;
+}
+
+.loop-row__set {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.loop-row__set > .gen-num {
+  width: 64px;
+}
+
+/* What a number is counted in hangs out past the box, so every box and the
+   tick end on the one line, the picture's right side: no room taken, the
+   gap before it given back, and its text a little way off the box. */
+.loop-row__set > .gen-field__unit {
+  width: 0;
+  margin-left: -8px;
+  text-indent: 4px;
+  overflow: visible;
+  white-space: nowrap;
+}
+
+/* A hint under the row it is about, on a line of its own. */
+.hint-label.loop-hint {
+  margin: 0;
+  max-width: max(var(--loop-wide, 700px), 420px);
+  text-align: left;
+}
+
+/* The track's picture at the white handle, through its crop. */
+.loop-stage {
+  display: flex;
+  justify-content: center;
+}
+
+.loop-canvas {
+  display: block;
+  border: 1px solid #45454e;
+  border-radius: 3px;
+  background: #1b1b20;
+}
+
+.loop-transport {
+  display: flex;
+  justify-content: center;
+  margin: 6px 0 10px;
+}
+
+.loop-transport > button {
+  min-width: 96px;
+}
+
+/* The minimum loop length's row and the search range's, while the search
+   range is as near to the set frame as the minimum lets it. */
+.loop-warn,
+.loop-warn .loop-row__label,
+.loop-warn .loop-time__label,
+.loop-warn .gen-field__unit {
+  color: #f07070;
+}
+
+.loop-warn .gen-num {
+  border-color: #f07070;
+}
+
+/* The four moments, two to a row, each with its handle's colour: its name
+   on the left of its half and its box on the right. */
+.loop-info__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+}
+
+.loop-time {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #b8b8c0;
+}
+
+.loop-time__label {
+  flex: 1 1 auto;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.loop-time > .gen-num.gen-num--wide {
+  flex: none;
+  width: 72px;
+}
+
+.loop-frame-no {
+  flex: none;
+  min-width: 24px;
+  text-align: right;
+  color: #777780;
+  font-size: 11px;
+}
+
+.loop-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+
+.loop-dot--start { background: #78c88c; }
+.loop-dot--end { background: #dc7878; }
+.loop-dot--now { background: #f0f0f4; }
+.loop-dot--range { background: #6aa8f0; }
+/* Magenta, the colour furthest from the green, red, white, blue, orange and
+   yellow already here. */
+.loop-dot--least { background: #ff4de1; }
+
+/* A "?" hanging out past the search range's box, its hint shown while the
+   pointer is on it. */
+/* No room taken, and the gap before it given back, so the box beside it
+   ends where the others do. The user: "Dont let the "?" hover button move
+   the editbox inwards." */
+.loop-ask {
+  position: relative;
+  flex: none;
+  width: 0;
+  margin-left: -6px;
+  overflow: visible;
+}
+
+.loop-ask__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 6px;
+  border: 1px solid #6a6a76;
+  border-radius: 50%;
+  color: #b8b8c0;
+  font-size: 10px;
+  font-weight: bold;
+  cursor: help;
+}
+
+.loop-ask:hover .loop-ask__mark {
+  border-color: #b8b8c0;
+  color: #ebebf0;
+}
+
+.loop-ask__pop {
+  display: none;
+  position: absolute;
+  right: -23px;
+  bottom: calc(100% + 6px);
+  z-index: 40;
+  width: max-content;
+  max-width: 260px;
+  padding: 8px 10px;
+  background: #1e1e24;
+  border: 1px solid #55555e;
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  color: #c8c8d0;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.loop-ask:hover .loop-ask__pop {
+  display: block;
+}
+
+/* Minimum loop length under the moments, in their two columns: its name
+   with its circle in the first, its slider and box filling the second. The
+   user: "make the minimum loop length slider all the length of the second
+   column." */
+.loop-info > .loop-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 10px;
+  margin-top: 2px;
+}
+
+.loop-info > .loop-row > .loop-row__set {
+  min-width: 0;
+}
+
+.loop-info > .loop-row > .loop-row__set > .gen-field__slider {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 60px;
+  margin-left: 0;
+}
+
+/* The tick without the right margin a checkbox has of its own, so it ends
+   where the boxes do. */
+.loop-row__set > input[type="checkbox"] {
+  margin-right: 0;
+}
+
+/* The track as a timeline of its own: the found frames' numbers, the ruler,
+   the track, and the handles over all three. */
+/* The user: "Give the timeline (ruler + a few pixel all around it) a
+   background full window width (ofc a bit space to the edges), as well for
+   found frames area." */
+.loop-box,
+.loop-cards {
+  border: 1px solid #3a3a42;
+  border-radius: 5px;
+  background: #1f1f24;
+}
+
+.loop-box {
+  margin: 4px 0 10px;
+  padding: 6px 6px 4px;
+}
+
+/* Under the timeline on the right: what Shift and Ctrl do to a drag, and
+   while one of them is held, how much finer it is. */
+.hint-label.loop-fine-hint {
+  margin: 4px 2px 0;
+  text-align: right;
+}
+
+.loop-timeline {
+  position: relative;
+  user-select: none;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.loop-flags {
+  position: relative;
+  height: 20px;
+}
+
+.loop-ruler {
+  display: block;
+  width: 100%;
+  height: 20px;
+}
+
+.loop-strip {
+  display: block;
+  width: 100%;
+  height: 46px;
+  border-radius: 3px;
+}
+
+/* What the search looks through, from the frame that was set to the search
+   range. The user: "Draw a blue rectangle at 0.2 alpha above the area thats
+   inside the start frame to search range (or end frame, by setting)." */
+.loop-area {
+  position: absolute;
+  top: 40px;
+  bottom: 0;
+  background: rgba(106, 168, 240, 0.2);
+  pointer-events: none;
+}
+
+/* The loop as it stands, over that. */
+.loop-span {
+  position: absolute;
+  top: 40px;
+  bottom: 0;
+  background: rgba(120, 200, 140, 0.22);
+  border-top: 2px solid #78c88c;
+  border-bottom: 2px solid #78c88c;
+  pointer-events: none;
+}
+
+/* The stretch between the search range and that bar, when the search range
+   is the nearer one: out of range, hatched red. */
+.loop-out {
+  position: absolute;
+  top: 40px;
+  bottom: 0;
+  background: repeating-linear-gradient(135deg, rgba(240, 64, 64, 0.85) 0 3px, rgba(240, 64, 64, 0.2) 3px 8px);
+  pointer-events: none;
+}
+
+.loop-span[hidden],
+.loop-area[hidden],
+.loop-out[hidden] {
+  display: none;
+}
+
+.loop-handles {
+  position: absolute;
+  top: 20px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+/* The handles, as the main timeline has them. The user: "make the handles
+   look like on the real timeline in the editor. Start/End a little bit higher
+   than now and search range." So Start and End are the trim markers there: a
+   one pixel line with a square flag at its top, each leaning into the loop.
+   The search range is the same flag in blue, a flag's height lower, leaning
+   toward the frame that was set. The white one is the playhead: its line
+   starts where the track does and its head stands half in the ruler. Each is
+   11px to catch for a line of one, the line drawn down its middle. */
+.loop-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 11px;
+  margin-left: -5px;
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+
+.loop-handle[hidden] {
+  display: none;
+}
+
+.loop-handle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 5px;
+  width: 1px;
+  background: currentColor;
+}
+
+.loop-handle > span {
+  position: absolute;
+  top: 0;
+  width: 9px;
+  height: 9px;
+  background: currentColor;
+}
+
+.loop-handle--start { color: #78c88c; }
+.loop-handle--end { color: #dc7878; }
+.loop-handle--now { color: #ffffff; }
+.loop-handle--range { color: #6aa8f0; }
+.loop-handle--least { color: #ff4de1; }
+
+/* In leaning right and out leaning left, into the loop between them. */
+.loop-handle--start > span {
+  left: 5px;
+  border-radius: 0 0 2px 0;
+}
+
+.loop-handle--end > span {
+  right: 5px;
+  border-radius: 0 0 0 2px;
+}
+
+/* The search range a flag lower, so it shows under an end frame found on it. */
+.loop-handle--range::before {
+  top: 9px;
+}
+
+.loop-handle--range > span {
+  top: 9px;
+  right: 5px;
+  border-radius: 0 0 0 2px;
+}
+
+.loop-handles[data-reversed="true"] > .loop-handle--range > span {
+  right: auto;
+  left: 5px;
+  border-radius: 0 0 2px 0;
+}
+
+/* The white one: a press goes through it. On the track that moves it there
+   anyway, and on a handle it stands on it takes that one. */
+.loop-handle--now {
+  pointer-events: none;
+}
+
+.loop-handle--now::before {
+  top: 20px;
+}
+
+.loop-handle--now > span {
+  top: 16px;
+  left: 1px;
+  height: 7px;
+  border-radius: 0 0 2px 2px;
+}
+
+/* Where the minimum loop length reaches from the set frame: the playhead's
+   shape in magenta, its head at the same height and its line down the
+   middle. Dragged, it sets the minimum loop length. */
+.loop-handle--least::before {
+  top: 20px;
+}
+
+.loop-handle--least > span {
+  top: 16px;
+  left: 1px;
+  height: 7px;
+  border-radius: 0 0 2px 2px;
+}
+
+/* The one the arrow keys step. */
+.loop-handle--held > span {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.3);
+}
+
+/* A found frame: its number over an orange handle, yellow once chosen. */
+.loop-flag {
+  position: absolute;
+  top: 0;
+  width: 18px;
+  margin-left: -9px;
+  color: #f0a040;
+  cursor: pointer;
+}
+
+.loop-flag > b {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #f0a040;
+  color: #fff;
+  font-size: 11px;
+  font-weight: bold;
+  line-height: 18px;
+  text-align: center;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.85), 0 0 1px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+
+.loop-flag > i {
+  position: absolute;
+  top: 18px;
+  left: 8px;
+  width: 1px;
+  height: 68px;
+  background: #f0a040;
+  pointer-events: none;
+}
+
+.loop-flag--chosen > b {
+  background: #f5d84a;
+  color: #2a2408;
+  text-shadow: none;
+}
+
+.loop-flag--chosen > i {
+  background: #f5d84a;
+}
+
+/* The search: its button, its bar, or what it found. */
+.loop-search {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 30px;
+  margin-bottom: 8px;
+}
+
+.loop-progress,
+.loop-found {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.loop-progress[hidden],
+.loop-found[hidden],
+#loopSearchBtn[hidden] {
+  display: none;
+}
+
+.loop-progress__bar {
+  position: relative;
+  width: 320px;
+  height: 22px;
+  border: 1px solid #45454e;
+  border-radius: 3px;
+  background: #1b1b20;
+  overflow: hidden;
+}
+
+.loop-progress__fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  background: #4f8f62;
+}
+
+.loop-progress__text {
+  position: absolute;
+  inset: 0;
+  line-height: 22px;
+  text-align: center;
+  font-size: 12px;
+  color: #ebebf0;
+}
+
+.loop-found {
+  color: #d0d0d8;
+}
+
+/* The found frames, side by side in one row. The user: "5 frames should fit
+   into one row at the windows default width. Add a scroll bar below if more
+   than 5 are matching." A card's width is a fifth of the row (--loop-card,
+   set by the window's script), and the row scrolls sideways for the rest.
+   Centred while they all fit, from the left once they do not. */
+.loop-cards {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: safe center;
+  gap: 8px;
+  padding: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* While a search runs they are what the last one found. */
+.loop-cards--waiting {
+  opacity: 0.4;
+}
+
+.loop-cards:empty {
+  display: none;
+}
+
+.loop-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  box-sizing: border-box;
+  width: var(--loop-card, 160px);
+  padding: 6px 8px 8px;
+  text-align: center;
+  border: 2px solid #45454e;
+  border-radius: 5px;
+  background: #2a2a30;
+  cursor: pointer;
+}
+
+.loop-card:hover {
+  border-color: #6a6a76;
+}
+
+.loop-card--chosen,
+.loop-card--chosen:hover {
+  border-color: #78c88c;
+}
+
+.loop-card__title {
+  font-weight: bold;
+  color: #ebebf0;
+}
+
+.loop-card__pic {
+  position: relative;
+  line-height: 0;
+}
+
+.loop-card__pic > canvas {
+  display: block;
+  border-radius: 2px;
+  background: #1b1b20;
+}
+
+.loop-card__no {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #f0a040;
+  color: #fff;
+  font-size: 12px;
+  font-weight: bold;
+  line-height: 20px;
+  text-align: center;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+
+.loop-card--chosen .loop-card__no {
+  background: #f5d84a;
+  color: #2a2408;
+  text-shadow: none;
+}
+
+.loop-card__line {
+  font-size: 12px;
+  color: #b8b8c0;
+}
+
+.loop-card__play {
+  margin-top: 3px;
+}
+
+/* Cancel on the left, Cut or Copy in the middle, Confirm on the right. */
+.crop-actions.loop-actions > #loopCancelBtn {
+  grid-column: 1;
+  justify-self: start;
+}
+
+.crop-actions.loop-actions > .loop-mode {
+  grid-column: 2;
+  grid-row: 1;
+}

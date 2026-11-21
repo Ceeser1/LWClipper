@@ -39,6 +39,15 @@ contextBridge.exposeInMainWorld('lwclipper', {
   abortAudioPeaks: () => ipcRenderer.invoke('audio:abortPeaks'),
   filmstrip: (filePath, duration, tiles, at) =>
     ipcRenderer.invoke('video:filmstrip', { filePath, duration, tiles, at }),
+  // V5.6. The Loop Editor: the search, its progress, its stop, and its
+  // pictures let go of when the window closes.
+  loopSearch: (job) => ipcRenderer.invoke('loop:search', job),
+  loopStop: () => ipcRenderer.invoke('loop:stop'),
+  loopRelease: () => ipcRenderer.invoke('loop:release'),
+  onLoopProgress: (callback) => {
+    ipcRenderer.removeAllListeners('loop:progress');
+    ipcRenderer.on('loop:progress', (_event, share) => callback(share));
+  },
   openAudioTrack: () => ipcRenderer.invoke('dialog:openAudio'),
   // V3.6. Edit Mask's Custom.
   openMaskImage: () => ipcRenderer.invoke('dialog:openMaskImage'),

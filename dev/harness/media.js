@@ -61,6 +61,14 @@ make('green.mp4', (f) => ff(['-f', 'lavfi', '-i', 'color=c=0x10c020:s=1280x720:r
 make('moving.mp4', (f) => ff(['-f', 'lavfi', '-i', 'color=c=0x202838:s=1280x720:r=30:d=2',
   '-f', 'lavfi', '-i', 'color=c=0xf0d040:s=120x400:r=30:d=2', '-filter_complex',
   "[0:v][1:v]overlay=x='mod(n*18,1280)':y=160," + [COUNTER, to('bt709'), NAME709].join(','), ...x264, f]));
+// A picture that comes round again every 80 frames, four times over, with sound: a bar
+// sliding across and one swinging up and down, for the Loop Editor (loop56.js). No frame
+// number on it, which would make every frame its own.
+make('loop709.mp4', (f) => ff(['-f', 'lavfi', '-i', 'color=c=0x202838:s=1280x720:r=30:d=11',
+  '-f', 'lavfi', '-i', 'color=c=0xf0d040:s=120x400:r=30:d=11', '-f', 'lavfi', '-i', 'color=c=0x40c0f0:s=300x60:r=30:d=11',
+  '-f', 'lavfi', '-i', 'sine=frequency=440:d=11', '-filter_complex',
+  "[0:v][1:v]overlay=x='mod(n*16,1280)':y=160[a];[a][2:v]overlay=x=490:y='330+260*sin(2*PI*n/80)'," + [to('bt709'), NAME709].join(','),
+  '-frames:v', '320', '-t', '10.667', ...x264, '-c:a', 'aac', f]));
 make('alpha1.png', (f) => ff(['-f', 'lavfi', '-i', 'testsrc2=s=800x600:r=1:d=1', '-frames:v', '1', '-vf',
   "format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lt(X,400),255,if(lt(Y,300),90,0))'", f]));
 

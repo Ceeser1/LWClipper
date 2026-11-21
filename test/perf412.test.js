@@ -432,7 +432,8 @@ test('a request for another file no longer ends the analysis in flight', () => {
 });
 
 test('the window is told when a request was stopped, and asks again instead of giving up', () => {
-  assert.equal((MAIN.match(/stopped: !!\(e && e\.stopped\)/g) || []).length, 2);
+  // V5.6. Three: the waveform, the thumbnails, and the Loop Editor's search, which answers the same way.
+  assert.equal((MAIN.match(/stopped: !!\(e && e\.stopped\)/g) || []).length, 3);
   const peaks = fn(CLIPS, 'ensurePeaks');
   const stopped = peaks.slice(peaks.indexOf('if (result.stopped)'), peaks.indexOf('if (!result.ok)'));
   assert.match(stopped, /pending: false/);

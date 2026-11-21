@@ -284,6 +284,11 @@ function openClipMenu(evt, track) {
   if (layer && layer.type === 'video' && layer.kind === 'media') {
     item(t('Freeze frame'), canFreezeAt(layer, compositeAt), () => freezeFrameAtPlayhead());
   }
+  // V5.6. The Loop Editor, on a video file's track. There and greyed on a
+  // piece of a join, which is cut and copied as one clip with the others.
+  if (layer && layer.type === 'video' && layer.kind === 'media') {
+    item(t('Loop...'), timelineModel.loopable(layer), () => openLoop(layer.id));
+  }
   item(t('Copy'), !!layer, () => copySelected());
   item(t('Paste'), !!layerClipboard, () => pasteAt(at, type, lane));
   // V5.5.

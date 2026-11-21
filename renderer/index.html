@@ -1592,6 +1592,127 @@
     </div>
   </div>
 
+  <!-- V5.6. The Loop Editor, opened by Loop... on a video track's right
+       click menu. The user's layout, top to bottom: the settings, the track's
+       picture with Play under it, the four moments as boxes, the track as a
+       timeline of its own with a handle for each, the search, what it found,
+       and Cancel, Cut or Copy, Confirm. The decoders it plays the track with
+       stay here in the main window when the panel is out in a window of its
+       own. -->
+  <div id="loopModal" class="modal" hidden>
+    <div id="loopPool" class="composite-pool"></div>
+    <div class="modal__panel modal__panel--crop modal__panel--loop" role="dialog" aria-modal="true"
+      aria-labelledby="loopTitle" tabindex="-1">
+      <div id="loopTitle" class="modal__title">Loop Editor</div>
+      <div class="info-tip">
+        <button class="info-tip__btn" type="button" tabindex="-1">Info</button>
+        <div class="info-tip__pop">
+          <div class="hint-label">A loop plays its last frame and then its first again. The search looks for the frame after which the track looks most like the frame you set, so the jump back does not show</div>
+          <div class="hint-label">Matching is the share of the picture's pixels that match between the two. A pixel matches when its colour is no further off than the Per pixel color offset: at 0% only the very same colour, at 5% anything that looks the same</div>
+          <div class="hint-label">With a requirement of 100% and an offset of 0% only the exact same picture is found. The pictures are compared at a small size, so film grain does not count</div>
+          <div class="hint-label">The picture is compared as the track's crop shows it. VFX and keyframes are not part of the search</div>
+          <div class="hint-label">Left and Right step the handle moved last by one frame, Space plays</div>
+        </div>
+      </div>
+      <div class="loop-settings">
+        <div class="loop-row">
+          <span class="loop-row__label">Matching pixel requirement:</span>
+          <span class="loop-row__set">
+            <input id="loopNeedSlider" class="gen-field__slider gen-field__slider--short" type="range" min="1" max="100" step="1" value="1" />
+            <input id="loopNeedBox" class="gen-num" type="text" inputmode="numeric" maxlength="3" />
+            <span class="gen-field__unit">%</span>
+          </span>
+        </div>
+        <div class="loop-row">
+          <span class="loop-row__label">Per pixel color offset:</span>
+          <span class="loop-row__set">
+            <input id="loopOffsetSlider" class="gen-field__slider gen-field__slider--short" type="range" min="0" max="100" step="1" value="5" />
+            <input id="loopOffsetBox" class="gen-num" type="text" inputmode="numeric" maxlength="3" />
+            <span class="gen-field__unit">%</span>
+          </span>
+        </div>
+        <div class="loop-row">
+          <label class="loop-row__label" for="loopFromEnd">Search matching frames reversed: Match by given end frame</label>
+          <span class="loop-row__set">
+            <input id="loopFromEnd" type="checkbox" />
+            <span class="gen-field__unit"></span>
+          </span>
+        </div>
+        <div class="hint-label loop-hint">If disabled you select the start frame using the slider or type in a start time. If enabled, you can select an end frame instead.</div>
+      </div>
+      <div id="loopStage" class="loop-stage">
+        <canvas id="loopCanvas" class="loop-canvas"></canvas>
+      </div>
+      <div class="loop-transport">
+        <button id="loopPlayBtn" type="button" data-no-translate>Play</button>
+      </div>
+      <div class="loop-info">
+        <div class="loop-info__grid">
+          <label class="loop-time"><span class="loop-dot loop-dot--start"></span><span class="loop-time__label">Start Frame:</span>
+            <span id="loopStartNo" class="loop-frame-no" data-no-translate></span>
+            <input id="loopStartBox" class="gen-num gen-num--wide" type="text" inputmode="decimal" maxlength="12" spellcheck="false" /></label>
+          <label class="loop-time"><span class="loop-dot loop-dot--end"></span><span class="loop-time__label">End Frame:</span>
+            <span id="loopEndNo" class="loop-frame-no" data-no-translate></span>
+            <input id="loopEndBox" class="gen-num gen-num--wide" type="text" inputmode="decimal" maxlength="12" spellcheck="false" /></label>
+          <label class="loop-time"><span class="loop-dot loop-dot--now"></span><span class="loop-time__label">Current frame:</span>
+            <span id="loopNowNo" class="loop-frame-no" data-no-translate></span>
+            <input id="loopNowBox" class="gen-num gen-num--wide" type="text" inputmode="decimal" maxlength="12" spellcheck="false" /></label>
+          <label id="loopRangeRow" class="loop-time"><span class="loop-dot loop-dot--range"></span><span class="loop-time__label">Search until:</span>
+            <span id="loopRangeNo" class="loop-frame-no" data-no-translate></span>
+            <input id="loopRangeBox" class="gen-num gen-num--wide" type="text" inputmode="decimal" maxlength="12" spellcheck="false" />
+            <span class="loop-ask"><b class="loop-ask__mark" data-no-translate>?</b><span class="loop-ask__pop">Limits how far the search extends to matching frames</span></span></label>
+        </div>
+        <div id="loopLeastRow" class="loop-row">
+          <span class="loop-time"><span class="loop-dot loop-dot--least"></span><span class="loop-time__label">Minimum loop length:</span></span>
+          <span class="loop-row__set">
+            <input id="loopLeastSlider" class="gen-field__slider gen-field__slider--short" type="range" min="10" max="10" step="1" value="10" />
+            <input id="loopLeastBox" class="gen-num" type="text" inputmode="decimal" maxlength="8" />
+            <span class="gen-field__unit">s</span>
+          </span>
+        </div>
+      </div>
+      <div class="loop-box">
+        <div id="loopTimeline" class="loop-timeline">
+          <div id="loopFlags" class="loop-flags" data-no-translate></div>
+          <canvas id="loopRuler" class="loop-ruler"></canvas>
+          <canvas id="loopStrip" class="loop-strip"></canvas>
+          <div id="loopArea" class="loop-area"></div>
+          <div id="loopSpan" class="loop-span"></div>
+          <div id="loopOut" class="loop-out" hidden></div>
+          <div id="loopHandles" class="loop-handles" data-no-translate>
+            <div class="loop-handle loop-handle--range" data-handle="range"><span></span></div>
+            <div class="loop-handle loop-handle--start" data-handle="start"><span></span></div>
+            <div class="loop-handle loop-handle--end" data-handle="end"><span></span></div>
+            <div class="loop-handle loop-handle--least" data-handle="least"><span></span></div>
+            <div class="loop-handle loop-handle--now" data-handle="now"><span></span></div>
+          </div>
+        </div>
+        <div id="loopFineHint" class="hint-label loop-fine-hint" data-no-translate></div>
+      </div>
+      <div class="loop-search">
+        <button id="loopSearchBtn" type="button">Start Searching for loop frames</button>
+        <div id="loopProgress" class="loop-progress" hidden>
+          <div class="loop-progress__bar"><div id="loopProgressFill" class="loop-progress__fill"></div>
+            <span id="loopProgressText" class="loop-progress__text" data-no-translate></span></div>
+          <button id="loopStopBtn" type="button">Stop</button>
+        </div>
+        <div id="loopFound" class="loop-found" hidden>
+          <span id="loopFoundText" data-no-translate></span>
+          <button id="loopRerunBtn" type="button">Rerun search</button>
+        </div>
+      </div>
+      <div id="loopCards" class="loop-cards" data-no-translate></div>
+      <div class="crop-actions loop-actions">
+        <button id="loopCancelBtn">Cancel</button>
+        <div id="loopMode" class="gen-choice loop-mode">
+          <button data-mode="cut" type="button">Cut original</button>
+          <button data-mode="copy" type="button">Copy from original</button>
+        </div>
+        <button id="loopConfirmBtn" class="crop-accept-btn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
   <!-- V3, 30d. The colour picker, over whichever modal asked for it. Ours
        rather than <input type=color>, which in Electron 33 has no alpha. The
        user's design: the wheel, then Brightness and Alpha as two vertical bars,
@@ -1650,6 +1771,7 @@
   <script src="../src/keyCombo.js"></script>
   <script src="../src/keyBinds.js"></script>
   <script src="../src/markers.js"></script>
+  <script src="../src/loopFinder.js"></script>
   <script src="../src/project.js"></script>
   <script src="../src/claim.js"></script>
   <script src="../src/autosave.js"></script>
@@ -1687,6 +1809,7 @@
   <script src="app/gen/textGradient.js"></script>
   <script src="app/vfx.js"></script>
   <script src="app/transition.js"></script>
+  <script src="app/loop.js"></script>
   <script src="app/mask.js"></script>
   <script src="app/export.js"></script>
   <script src="app/autosave.js"></script>

@@ -52,6 +52,7 @@ const composer = require('./src/composer');
 const renderDevice = require('./src/renderDevice');
 const waveform = require('./src/waveform');
 const filmstrip = require('./src/filmstrip');
+const loopScan = require('./src/loopScan');
 const projectFile = require('./src/project');
 const projectClaim = require('./src/claim');
 const autosave = require('./src/autosave');
@@ -412,7 +413,7 @@ function createWindow() {
 const POPOUT_NAME = /^lwc-pop-[a-z]+$/;
 
 // V4.1. A first size for the windows that are not a picture to edit.
-const POPOUT_SIZES = { 'lwc-pop-prefs': [580, 640], 'lwc-pop-keys': [620, 720], 'lwc-pop-transition': [720, 500], 'lwc-pop-vfx': [1100, 760] };
+const POPOUT_SIZES = { 'lwc-pop-prefs': [580, 640], 'lwc-pop-keys': [620, 720], 'lwc-pop-transition': [720, 500], 'lwc-pop-vfx': [1100, 760], 'lwc-pop-loop': [900, 900] };
 
 // V5.0. The VFX window has three parts side by side. The user: "the vfx
 // window should have a decent width so that all 3 columns fit, maybe like
@@ -670,6 +671,7 @@ app.on('will-quit', () => {
   if (!firstInstance) return;
   waveform.abort();
   filmstrip.abort();
+  loopScan.release();
   endSession();
 });
 
@@ -989,6 +991,25 @@ ipcMain.handle('video:filmstrip', async (_event, { filePath, duration, tiles, at
     return { ok: false, error: String(e.message || e), stopped: !!(e && e.stopped) };
   }
 });
+
+// V5.6. The Loop Editor's search: a stretch of a video file measured for the
+// frames that close a loop best (src/loopScan.js). Not a job: the window has
+// its own progress bar and its own stop, and the timeline stays usable.
+ipcMain.handle('loop:search', async (_event, job) => {
+  try {
+    const found = await loopScan.search(job || {}, (share) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('loop:progress', share);
+    });
+    return { ok: true, data: found };
+  } catch (e) {
+    return { ok: false, error: String(e.message || e), stopped: !!(e && e.stopped) };
+  }
+});
+
+ipcMain.handle('loop:stop', () => loopScan.stop());
+
+// The window closed: the small pictures it searched are let go of.
+ipcMain.handle('loop:release', () => loopScan.release());
 
 ipcMain.handle('dialog:openAudio', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
