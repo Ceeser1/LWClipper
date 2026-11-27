@@ -1499,22 +1499,39 @@ const genDraw = (() => {
       ctx.fillStyle = g;
       ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     } else if (kind === 'blinds') {
-      // Slats side by side, each opening across its own width like a wipe.
-      const along = transition.vertical ? w : h;
-      const size = along / transition.count;
+      // Slats side by side, each opening across its own width like a wipe
+      // going the same way, square to it. `s` is a place along that way,
+      // from 0 where the box starts to `2 * reach` where it ends, and the
+      // slats are one gradient along it, so they meet without a seam at any
+      // angle. Where two slats meet the gradient steps over one pixel, which
+      // on a straight angle is exactly the pixel boundary.
+      const a = ((Number(transition.angle) || 0) * Math.PI) / 180;
+      const ux = Math.cos(a);
+      const uy = Math.sin(a);
+      const reach = (Math.abs(ux) * w + Math.abs(uy) * h) / 2;
+      const size = (2 * reach) / transition.count;
       const band = Math.max(1, soft * size);
       const edge = -band / 2 + u * (size + band);
-      for (let i = Math.floor((0 - pad) / size); i < Math.ceil((along + pad) / size); i += 1) {
+      const far = reach + pad * (Math.abs(ux) + Math.abs(uy));
+      const s0 = reach - far;
+      const s1 = reach + far;
+      const alphaAt = (t) => Math.min(1, Math.max(0, (edge + band / 2 - t) / band));
+      const g = ctx.createLinearGradient(w / 2 - ux * far, h / 2 - uy * far, w / 2 + ux * far, h / 2 + uy * far);
+      const stop = (at, alpha) => g.addColorStop(Math.min(1, Math.max(0, (at - s0) / (s1 - s0))), 'rgba(255,255,255,' + alpha + ')');
+      const step = Math.min(0.5, size / 4);
+      for (let i = Math.floor(s0 / size); i < Math.ceil(s1 / size); i += 1) {
         const from = i * size;
-        const g = transition.vertical
-          ? ctx.createLinearGradient(from + edge - band / 2, 0, from + edge + band / 2, 0)
-          : ctx.createLinearGradient(0, from + edge - band / 2, 0, from + edge + band / 2);
-        g.addColorStop(0, 'rgba(255,255,255,1)');
-        g.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = g;
-        if (transition.vertical) ctx.fillRect(from, y0, size, y1 - y0);
-        else ctx.fillRect(x0, from, x1 - x0, size);
+        const t0 = Math.max(step, s0 - from);
+        const t1 = Math.min(size - step, s1 - from);
+        if (t1 < t0) continue;
+        stop(from + t0, alphaAt(t0));
+        for (const t of [edge - band / 2, edge + band / 2]) {
+          if (t > t0 && t < t1) stop(from + t, alphaAt(t));
+        }
+        stop(from + t1, alphaAt(t1));
       }
+      ctx.fillStyle = g;
+      ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     } else if (kind === 'dissolve') {
       // Square cells, `rows` of them down the box, each coming in at its own
       // moment and over `soft` of the way.

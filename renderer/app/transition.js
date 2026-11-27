@@ -40,7 +40,8 @@ const transitionClock = el('transitionClock');
 const transitionStarts = el('transitionStarts');
 const transitionCountSlider = el('transitionCountSlider');
 const transitionCountBox = el('transitionCountBox');
-const transitionSlats = el('transitionSlats');
+const transitionAngleSlider = el('transitionAngleSlider');
+const transitionAngleBox = el('transitionAngleBox');
 const transitionRowsSlider = el('transitionRowsSlider');
 const transitionRowsBox = el('transitionRowsBox');
 const transitionTurnsSlider = el('transitionTurnsSlider');
@@ -299,7 +300,8 @@ function showTransitionDraft(except) {
   for (const field of transitionGrid.querySelectorAll('.gen-field[data-for]')) {
     field.hidden = !field.dataset.for.split(' ').includes(d.kind);
   }
-  // A slide goes along one of the four sides; a wipe may go corner to corner.
+  // A slide goes along one of the four sides; a wipe may go corner to
+  // corner, and blinds any way at all, the arrows being the quick ones.
   for (const b of transitionDirs.querySelectorAll('button')) {
     const angle = Number(b.dataset.angle);
     b.hidden = d.kind === 'slide' && angle % 90 !== 0;
@@ -315,15 +317,13 @@ function showTransitionDraft(except) {
   for (const b of transitionStarts.querySelectorAll('button')) {
     b.classList.toggle('btn--active', Number(b.dataset.start) === own.start);
   }
-  for (const b of transitionSlats.querySelectorAll('button')) {
-    b.classList.toggle('btn--active', (b.dataset.vertical === 'true') === !!own.vertical);
-  }
   const show = (slider, box, value, text) => {
     if (value === undefined) return;
     if (slider) slider.value = String(value);
     if (except !== box) box.value = text === undefined ? String(value) : text;
   };
   show(transitionCountSlider, transitionCountBox, own.count);
+  if (d.kind === 'blinds') show(transitionAngleSlider, transitionAngleBox, own.angle);
   show(transitionRowsSlider, transitionRowsBox, own.rows);
   if (own.turns !== undefined) show(transitionTurnsSlider, transitionTurnsBox, Math.round(own.turns * 4), String(own.turns));
   if (own.soft !== undefined) show(transitionSoftSlider, transitionSoftBox, Math.round(own.soft * 100));
@@ -377,16 +377,20 @@ transitionStarts.addEventListener('click', (evt) => {
   const b = evt.target.closest('button[data-start]');
   if (b) changeTransition({ start: Number(b.dataset.start) }, null);
 });
-transitionSlats.addEventListener('click', (evt) => {
-  const b = evt.target.closest('button[data-vertical]');
-  if (b) changeTransition({ vertical: b.dataset.vertical === 'true' }, null);
-});
 
 bindNumberField({
   slider: transitionCountSlider,
   box: transitionCountBox,
   range: () => [2, 64],
   set: (n, except) => changeTransition({ count: n }, except),
+  show: () => showTransitionDraft(null),
+});
+// 360 is typed as a whole turn, which the model makes 0 again.
+bindNumberField({
+  slider: transitionAngleSlider,
+  box: transitionAngleBox,
+  range: () => [0, 360],
+  set: (n, except) => changeTransition({ angle: n }, except),
   show: () => showTransitionDraft(null),
 });
 bindNumberField({

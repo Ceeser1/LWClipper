@@ -5318,6 +5318,19 @@ body.popout-body > .modal__panel--vfx > .crop-actions {
   pointer-events: auto;
 }
 
+/* V5.6.3. While Simple Physics is moving the picture the box only shows where
+   it is: dashed, with no corners, turning dot or rings to place it by. */
+.place-stage--moved .place-box {
+  border-style: dashed;
+}
+
+.place-stage--moved .place-corner,
+.place-stage--moved .place-rotor,
+.place-stage--moved .shape-rotor-line,
+.place-stage--moved .place-ring {
+  display: none;
+}
+
 /* V3.6.2. A shape's turning dot, above the middle of its top side and joined
    to it by a line. Both sit inside the box, so they turn with it; the corners
    keep scaling. */
@@ -7023,6 +7036,38 @@ label.loop-row__label {
 
 .loop-ask:hover .loop-ask__pop {
   display: block;
+}
+
+/* V5.6.1. Comparison Fidelity: the level's own colour behind its name, in
+   the list and on the closed box (set by loop.js, light green for the
+   coarsest to nearly black for the finest). Its "?" hangs out past the box as
+   the one at Search until does, and opens downward: the row is the window's
+   first, with no room over it. */
+.loop-level {
+  min-width: 230px;
+  font-weight: 600;
+}
+
+.loop-level option {
+  font-weight: 600;
+}
+
+.loop-row__set > .loop-ask {
+  margin-left: -8px;
+}
+
+.loop-ask--down .loop-ask__pop {
+  top: calc(100% + 6px);
+  bottom: auto;
+  max-width: 330px;
+}
+
+.loop-ask__pop > span {
+  display: block;
+}
+
+.loop-ask__pop > span + span {
+  margin-top: 4px;
 }
 
 /* Minimum loop length under the moments, in their two columns: its name

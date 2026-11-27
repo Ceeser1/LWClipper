@@ -24,6 +24,10 @@ let cropTab = 'frame';
 // changes later.
 let placeDraft = null;
 let placeDrag = null;
+// V5.6.3. Where a VFX that moves the picture (Simple Physics) has it at the
+// playhead, once it has let go: `{ layer, at, placement }`, worked out by
+// drawPlaceStage. Null while the keyframes place it.
+let placeMoved = null;
 // Whether the user has moved or scaled it. An untouched draft follows the crop
 // on the other tab; a touched one is theirs and is left alone.
 let placeTouched = false;
@@ -502,7 +506,7 @@ function ringAt(p) {
 function snapPlaceTo(key) {
   const anchor = PLACE_ANCHORS.find((a) => a.key === key);
   const fit = placeFitRect(cropTargetLayer());
-  if (!anchor || !fit || !placeDraft) return;
+  if (!anchor || !fit || !placeDraft || placeMoved) return;
   if (!placeCentre) adoptPlaceRect(placeDraft, fit);
   // V2.8 item 8. The picture sticks here from now on, until it is dragged off
   // or another ring is clicked.
@@ -551,7 +555,7 @@ function showPlaceScale() {
 
 function setPlaceScale(percent) {
   const fit = placeFitRect(cropTargetLayer());
-  if (!fit || !placeDraft) return;
+  if (!fit || !placeDraft || placeMoved) return;
   // Around its own centre, so scaling changes how big the picture is and not
   // where it is. Growing from the top left corner would walk it across the
   // frame and make the slider unusable for anything but a full-frame layer.
@@ -602,7 +606,9 @@ function placePointAt(evt) {
 }
 
 const onPicture = (p) => {
-  if (!placeDraft) return false;
+  // V5.6.3. A picture Simple Physics is moving is not grabbed, so a press
+  // anywhere on the stage pans.
+  if (!placeDraft || placeMoved) return false;
   const d = placeDraft;
   // V3.4. Turned back about the picture's middle first, so a press is on the
   // picture where the turned picture is, corners included.
@@ -619,7 +625,7 @@ const onPicture = (p) => {
 // small picture does not teleport it to the pointer.
 placeStage.addEventListener('pointerdown', (evt) => {
   // The middle button pans, from anywhere, V3.3.
-  if (evt.button !== 0 || cropTab !== 'place' || !placeDraft) return;
+  if (evt.button !== 0 || cropTab !== 'place' || !placeDraft || placeMoved) return;
   // A ring and the picture under it are both live. Pressing a ring over the
   // picture arms the snap and starts the drag, and whichever of the two the
   // pointer then does decides which one happens: hold still and it is a click,
@@ -718,7 +724,7 @@ function setPlaceRotation(deg) {
 
 for (const rotor of placeBox.querySelectorAll('.place-rotor')) {
   rotor.addEventListener('pointerdown', (evt) => {
-    if (evt.button !== 0 || !placeDraft || cropTab !== 'place') return;
+    if (evt.button !== 0 || !placeDraft || cropTab !== 'place' || placeMoved) return;
     // Or the stage underneath would take it as a move or a pan as well.
     evt.stopPropagation();
     const d = placeDraft;
@@ -772,7 +778,7 @@ function snapPlaceCentre(fit, reach) {
 for (const corner of placeBox.querySelectorAll('.place-corner')) {
   const name = corner.dataset.corner;
   corner.addEventListener('pointerdown', (evt) => {
-    if (evt.button !== 0 || !placeDraft || cropTab !== 'place') return;
+    if (evt.button !== 0 || !placeDraft || cropTab !== 'place' || placeMoved) return;
     const fit = placeFitRect(cropTargetLayer());
     if (!fit) return;
     // Or the stage underneath would take it as a move or a pan as well.
@@ -852,7 +858,41 @@ function sizePlaceStage() {
   return { w, h };
 }
 
+/**
+ * V5.6.3. The user: the Render Position "doesnt show changed size, rotation,
+ * position applied by VFX", "if its position changes over keyframe it should
+ * be considered (like when i applied gravity)". So past the moment Simple
+ * Physics lets go, the picture is drawn where it has fallen to at the
+ * playhead, and its box with it. A VFX that changes the pixels inside the
+ * picture (Rotate, Zoom, a colour) is not a placement and is left to the
+ * picture as before.
+ *
+ * Past that moment the picture's own keyframes place nothing (gravity.js
+ * keysOf keeps only the place, size and crop it had when it let go), so the
+ * box is not moved or sized there: placing it is done before that moment.
+ * The clip as the window's draft has it, so a keyframe being edited before
+ * the fall moves the fall at once.
+ */
+function placeMovedNow() {
+  const target = cropTargetLayer();
+  if (!target || !timelineModel.gravityOf(target)) return null;
+  const layer = cropDraftLayer();
+  const spec = layer && timelineModel.gravityOf(layer);
+  if (!spec) return null;
+  const local = compositeAt - layer.start;
+  if (!(local > spec.throws[0].t + 1e-6)) return null;
+  const source = layerSource(layer);
+  const keys = source && shownKeysFor(layer, source, projectFrame());
+  const placement = keys && layerGeometry.shownPlacementAt(keys, local);
+  return placement ? { layer, at: compositeAt, placement, from: spec.throws[0].t } : null;
+}
+
 function drawPlaceStage() {
+  placeMoved = cropTab === 'place' ? placeMovedNow() : null;
+  placeStage.classList.toggle('place-stage--moved', !!placeMoved);
+  placeScaleSlider.disabled = !!placeMoved;
+  placeNote.hidden = !!placeMoved;
+  placeMovedNote.hidden = !placeMoved;
   sizePlaceStage();
   const w = placeStage.clientWidth;
   const h = placeStage.clientHeight;
@@ -882,7 +922,9 @@ function drawPlaceStage() {
   // mask here: the crop and the placement are handed in as drafts already.
   // V3.6.4. And none once Remove Mask has been pressed there.
   const masked = maskDraft ? { mask: maskOfDraft(maskDraft), keyframes: [] } : maskCleared ? { mask: null } : {};
-  if (target) drawLayerInto(ctx, virtual, { ...target, rotation: placeRotation, ...masked }, cropDraft, placeDraft);
+  // V5.6.3. Or where Simple Physics has it now, as the preview draws it.
+  if (placeMoved) drawLayerInto(ctx, virtual, placeMoved.layer, undefined, undefined, placeMoved.at);
+  else if (target) drawLayerInto(ctx, virtual, { ...target, rotation: placeRotation, ...masked }, cropDraft, placeDraft);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   dimOutsideFrame(ctx, placeCanvas, placeStage);
   drawPlaceBox();
@@ -892,7 +934,10 @@ function drawPlaceStage() {
 /** Where the layer being placed lands, and the numbers under the stage. */
 function drawPlaceBox() {
   const target = cropTargetLayer();
-  const d = placeDraft;
+  // V5.6.3. Where Simple Physics has the picture, while it does.
+  const moved = placeDraft && placeMoved ? placeMoved.placement : null;
+  const d = moved ? moved.dest : placeDraft;
+  const turn = moved ? (moved.rotation || 0) : placeRotation;
   placeBox.hidden = !d;
   if (!d) {
     placeSize.textContent = '';
@@ -904,7 +949,14 @@ function drawPlaceBox() {
   placeBox.style.width = Math.round(d.width * r.s) + 'px';
   placeBox.style.height = Math.round(d.height * r.s) + 'px';
   // V3.4. Turned about its middle, as the picture is.
-  placeBox.style.transform = placeRotation ? 'rotate(' + placeRotation + 'deg)' : '';
+  placeBox.style.transform = turn ? 'rotate(' + turn + 'deg)' : '';
+  if (moved) {
+    placeSize.textContent = t('Placed by Simple Physics, {w} x {h} at {x}, {y}',
+      { w: Math.round(d.width), h: Math.round(d.height), x: Math.round(d.x), y: Math.round(d.y) });
+    const deg = Math.round(turn);
+    if (deg) placeSize.textContent += ', ' + deg + '°';
+    return;
+  }
   // Said rather than left to be worked out: a draft that is still the fit is
   // what Accept will store as no position at all.
   //

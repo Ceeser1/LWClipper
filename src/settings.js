@@ -59,6 +59,10 @@ const DEFAULTS = {
   // their ids (timeline.js VFX_GROUPS): ['color', 'distort']. null while all
   // are open.
   vfxFolded: null,
+  // V5.6.1. The Loop Editor's Comparison Fidelity as it was last chosen, by
+  // its id (loopFinder.js LEVELS, or 'own' for a track's own size). null
+  // until one is chosen, which is "Loose comparison".
+  loopFidelity: null,
   // V5.5. The projects last saved or opened, newest first, as paths
   // (src/recentProjects.js). null until there is one.
   recentProjects: null,

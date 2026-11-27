@@ -62,8 +62,15 @@ test('each kind has its own settings, held to their ranges', () => {
     { kind: 'iris', shape: 'star', soft: 0, reverse: true });
   assert.deepEqual(T.transitionSettingsOf({ kind: 'clock', start: 450, clockwise: false }),
     { kind: 'clock', start: 90, clockwise: false, soft: 0.05 });
-  assert.deepEqual(T.transitionSettingsOf({ kind: 'blinds', count: 500, vertical: true, soft: 0.3 }),
-    { kind: 'blinds', count: 64, vertical: true, soft: 0.3 });
+  assert.deepEqual(T.transitionSettingsOf({ kind: 'blinds', count: 500, angle: -30, soft: 0.3 }),
+    { kind: 'blinds', count: 64, angle: 330, soft: 0.3 });
+  // V5.6.4: Horizontal and Vertical from a file of before are the two
+  // directions they opened in.
+  assert.equal(T.transitionSettingsOf({ kind: 'blinds' }).angle, 90);
+  assert.equal(T.transitionSettingsOf({ kind: 'blinds', vertical: false }).angle, 90);
+  assert.equal(T.transitionSettingsOf({ kind: 'blinds', vertical: true }).angle, 0);
+  assert.equal(T.transitionSettingsOf({ kind: 'blinds', vertical: true, angle: 45 }).angle, 45);
+  assert.equal('vertical' in T.transitionSettingsOf({ kind: 'blinds', vertical: true }), false);
   assert.deepEqual(T.transitionSettingsOf({ kind: 'dissolve', rows: 1 }), { kind: 'dissolve', rows: 2, soft: 0.2 });
   // A slide goes along a side, and a zoom turns by quarters.
   assert.deepEqual(T.transitionSettingsOf({ kind: 'slide', angle: 100 }), { kind: 'slide', angle: 90 });
@@ -451,14 +458,65 @@ test('a clock sweeps round from its start, either way', () => {
 });
 
 test('blinds are slats side by side, each opening like a wipe', () => {
-  const ctx = recorder();
-  D.drawTransitionMatte(ctx, { kind: 'blinds', count: 4, vertical: false, soft: 0 }, 0.5, 400, 200, 0, null);
-  const strips = ctx.calls.filter((c) => c[0] === 'fillRect');
-  assert.deepEqual(strips.map((c) => c.slice(3)), [[0, 0, 400, 50], [0, 50, 400, 50], [0, 100, 400, 50], [0, 150, 400, 50]]);
-  const up = recorder();
-  D.drawTransitionMatte(up, { kind: 'blinds', count: 8, vertical: true, soft: 0 }, 0.5, 400, 200, 0, null);
-  assert.equal(up.calls.filter((c) => c[0] === 'fillRect').length, 8);
-  assert.deepEqual(up.calls.filter((c) => c[0] === 'fillRect')[1].slice(3), [50, 0, 50, 200]);
+  // Drawn into a canvas the size of the box and read back: the alpha of the
+  // pixel at (x, y), worked out from the one gradient the way a canvas does.
+  const alphaOf = (tr, e, w, h) => {
+    const ctx = recorder();
+    D.drawTransitionMatte(ctx, tr, e, w, h, 0, null);
+    const g = ctx.calls.find((c) => c[0] === 'gradient')[1];
+    const fills = ctx.calls.filter((c) => c[0] === 'fillRect');
+    assert.equal(fills.length, 1);
+    assert.deepEqual(fills[0].slice(3), [0, 0, w, h]);
+    const [ax, ay, bx, by] = g.args;
+    const stops = g.stops.map(([at, c]) => [at, Number(/,([\d.e-]+)\)$/.exec(c)[1])]);
+    for (let k = 1; k < stops.length; k += 1) assert.ok(stops[k][0] >= stops[k - 1][0]);
+    return (x, y) => {
+      const dx = bx - ax;
+      const dy = by - ay;
+      const at = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy);
+      if (at <= stops[0][0]) return stops[0][1];
+      for (let k = 1; k < stops.length; k += 1) {
+        if (at <= stops[k][0]) {
+          const [p, pa] = stops[k - 1];
+          const [q, qa] = stops[k];
+          return q === p ? qa : pa + ((at - p) / (q - p)) * (qa - pa);
+        }
+      }
+      return stops[stops.length - 1][1];
+    };
+  };
+  // Four slats down a 400x200 box opening downwards, half way: the top half
+  // of each of them, whole pixels exactly.
+  const down = alphaOf({ kind: 'blinds', count: 4, angle: 90, soft: 0 }, 0.5, 400, 200);
+  for (const y of [0.5, 24.5, 50.5, 74.5, 150.5]) assert.ok(down(200, y) > 0.99, 'open at ' + y);
+  for (const y of [25.5, 49.5, 75.5, 99.5, 199.5]) assert.ok(down(200, y) < 0.01, 'shut at ' + y);
+  // Eight slats across it opening to the right.
+  const right = alphaOf({ kind: 'blinds', count: 8, angle: 0, soft: 0 }, 0.5, 400, 200);
+  assert.ok(right(50.5, 100) > 0.99 && right(74.5, 10) > 0.99);
+  assert.ok(right(75.5, 100) < 0.01 && right(99.5, 190) < 0.01);
+  // Opening upwards, each slat fills from its bottom.
+  const up = alphaOf({ kind: 'blinds', count: 4, angle: 270, soft: 0 }, 0.25, 400, 200);
+  assert.ok(up(10, 49.5) > 0.99 && up(10, 38.5) > 0.99 && up(10, 36.5) < 0.01);
+  // At 45 degrees the slats are diagonal: a place and the place a slat's
+  // width further along it look the same, and across the way they are equal.
+  const tr = { kind: 'blinds', count: 6, angle: 45, soft: 0.2 };
+  const diag = alphaOf(tr, 0.4, 400, 200);
+  const reach = (Math.SQRT1_2 * 400 + Math.SQRT1_2 * 200) / 2;
+  const size = (2 * reach) / 6;
+  const along = size * Math.SQRT1_2;
+  for (const [x, y] of [[100, 50], [160, 90], [230, 40]]) {
+    assert.ok(Math.abs(diag(x, y) - diag(x + along, y + along)) < 0.02, x + ',' + y);
+    assert.ok(Math.abs(diag(x, y) - diag(x + 20, y - 20)) < 1e-9);
+  }
+  // Some of each slat open and some shut.
+  let open = 0;
+  let shut = 0;
+  for (let k = 0; k < 200; k += 1) {
+    const a = diag(k * 2, k);
+    if (a > 0.99) open += 1;
+    if (a < 0.01) shut += 1;
+  }
+  assert.ok(open > 40 && shut > 40, open + ' ' + shut);
 });
 
 test('a dissolve brings each cell in at its own moment, the same one every time', () => {
@@ -619,7 +677,7 @@ test('the window: the transitions in a row, their settings, how long, Cancel and
   const modal = HTML.slice(HTML.indexOf('<div id="transitionModal"'), HTML.indexOf('<div id="colorModal"'));
   for (const id of ['transitionTitle', 'transitionWhere', 'transitionKinds', 'transitionDemo', 'transitionGrid',
     'transitionDirs', 'transitionShapes', 'transitionReverse', 'transitionClock', 'transitionStarts',
-    'transitionCountSlider', 'transitionCountBox', 'transitionSlats', 'transitionRowsSlider', 'transitionRowsBox',
+    'transitionCountSlider', 'transitionCountBox', 'transitionAngleSlider', 'transitionAngleBox', 'transitionRowsSlider', 'transitionRowsBox',
     'transitionTurnsSlider', 'transitionTurnsBox', 'transitionSoftSlider', 'transitionSoftBox',
     'transitionSecondsBox', 'transitionCancelBtn', 'transitionAcceptBtn']) {
     assert.ok(modal.includes('id="' + id + '"'), id);

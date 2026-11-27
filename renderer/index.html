@@ -728,7 +728,10 @@
           </div>
           <div id="placeAngle" class="text-angle" data-no-translate hidden></div>
         </div>
-        <div class="place-note">Hold shift while dragging to break the center point and scale across your axis.</div>
+        <div id="placeNote" class="place-note">Hold shift while dragging to break the center point and scale across your axis.</div>
+        <!-- V5.6.3. Past the moment Simple Physics lets go, the picture is
+             where it has fallen to and is placed before that moment. -->
+        <div id="placeMovedNote" class="place-note" hidden>Simple Physics moves the picture from its first keyframe on. Move the playhead before it to place the picture.</div>
       </div>
       <!-- V3.6. Edit Mask: the shapes over the picture the mask belongs to,
            then Invert and Soft Edge and what a ring or a star has, then the
@@ -1505,7 +1508,7 @@
           <div class="gen-field" data-for="fade">
             <span id="transitionFadeNote" class="hint-label">The picture fades by the curve chosen in the fade's right click menu</span>
           </div>
-          <div class="gen-field" data-for="wipe slide">
+          <div class="gen-field" data-for="wipe slide blinds">
             <span class="gen-field__caption">Direction:</span>
             <div id="transitionDirs" class="gen-choice transition-arrows" data-no-translate>
               <button data-angle="225" title="225">&#8598;</button>
@@ -1517,6 +1520,12 @@
               <button data-angle="90" title="90">&#8595;</button>
               <button data-angle="45" title="45">&#8600;</button>
             </div>
+          </div>
+          <div class="gen-field" data-for="blinds">
+            <span class="gen-field__caption"></span>
+            <input id="transitionAngleSlider" class="gen-field__slider gen-field__slider--short" type="range" min="0" max="359" step="1" value="90" />
+            <input id="transitionAngleBox" class="gen-num" type="text" inputmode="numeric" maxlength="3" />
+            <span class="gen-field__unit">°</span>
           </div>
           <div class="gen-field" data-for="iris">
             <span class="gen-field__caption">Shape:</span>
@@ -1552,13 +1561,6 @@
             <input id="transitionCountSlider" class="gen-field__slider gen-field__slider--short" type="range" min="2" max="64" step="1" value="8" />
             <input id="transitionCountBox" class="gen-num" type="text" inputmode="numeric" maxlength="2" />
             <span class="gen-field__unit"></span>
-          </div>
-          <div class="gen-field" data-for="blinds">
-            <span class="gen-field__caption"></span>
-            <div id="transitionSlats" class="gen-choice">
-              <button data-vertical="false">Horizontal</button>
-              <button data-vertical="true">Vertical</button>
-            </div>
           </div>
           <div class="gen-field" data-for="dissolve">
             <span class="gen-field__caption">Blocks:</span>
@@ -1608,13 +1610,21 @@
         <button class="info-tip__btn" type="button" tabindex="-1">Info</button>
         <div class="info-tip__pop">
           <div class="hint-label">A loop plays its last frame and then its first again. The search looks for the frame after which the track looks most like the frame you set, so the jump back does not show</div>
-          <div class="hint-label">Matching is the share of the picture's pixels that match between the two. A pixel matches when its colour is no further off than the Per pixel color offset: at 0% only the very same colour, at 5% anything that looks the same</div>
-          <div class="hint-label">With a requirement of 100% and an offset of 0% only the exact same picture is found. The pictures are compared at a small size, so film grain does not count</div>
+          <div class="hint-label">Matching looks only at what moves. The search first learns the usual picture of the stretch, which is what each pixel shows most of the time: a wall, the sky, bars, a logo. Matching is the share that match of the pixels where one of the two frames differs from that usual picture</div>
+          <div class="hint-label">A pixel matches when its colour is no further off than the Per pixel color offset: at 0% only the very same colour, at 5% anything that looks the same. With a requirement of 100% and an offset of 0% only the exact same picture is found</div>
+          <div class="hint-label">Comparison Fidelity is how fine the compared pictures are. A finer one notices a thing that is a little out of place, counts grain more, and takes longer</div>
           <div class="hint-label">The picture is compared as the track's crop shows it. VFX and keyframes are not part of the search</div>
           <div class="hint-label">Left and Right step the handle moved last by one frame, Space plays</div>
         </div>
       </div>
       <div class="loop-settings">
+        <div class="loop-row">
+          <span class="loop-row__label">Comparison Fidelity:</span>
+          <span class="loop-row__set">
+            <select id="loopLevel" class="loop-level" data-no-translate></select>
+            <span class="loop-ask loop-ask--down"><b class="loop-ask__mark" data-no-translate>?</b><span id="loopLevelHint" class="loop-ask__pop" data-no-translate></span></span>
+          </span>
+        </div>
         <div class="loop-row">
           <span class="loop-row__label">Matching pixel requirement:</span>
           <span class="loop-row__set">

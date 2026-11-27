@@ -19,6 +19,10 @@ const { W, FFMPEG } = require('./lib');
 // their own (a frame number is drawn on each).
 const ROUND = W + '/loop709.mp4';
 const COUNTED = W + '/talk709.mp4';
+// V5.6.2. Six seconds of 1080p four times over, which comes round every 180
+// frames: long enough that at its own size it is too large to hold, so the
+// search compares it while it is read. Made here, of media.js's long1080.mp4.
+const LARGE = W + '/loop1080x4.mp4';
 const OUT = W + '/out/loop56';
 
 const checks = [];
@@ -92,6 +96,9 @@ window.__l = {
     for (let i = 0; i < 400 && loopS && (loopS.searching || !loopS.listed); i++) await this.wait(50);
     await this.wait(700);
     return this.loop();
+  },
+  popWidth() {
+    return loopModal.ownerDocument.documentElement.clientWidth || hostWindowOf(loopModal).innerWidth;
   },
   set(input, value) {
     input.value = String(value);
@@ -173,8 +180,11 @@ function matched(a, b) {
   const key = (target, k, code, vk) => target.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk })
     .then(() => target.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }));
   const rectOf = (expr) => run('return window.__l.rect(' + expr + ');');
+  // The same of a thing in the Loop Editor's window that may be below what the window shows.
+  const seenRectOf = (expr) => run('const n = ' + expr + '; n.scrollIntoView({ block: \'center\' }); await window.__l.wait(150); return window.__l.rect(n);');
 
   // ---- opened from the right click menu ----
+  await run('appSettings.loopFidelity = null; await window.lwclipper.setSettings({ loopFidelity: null });');
   let r = await run('return window.__l.fresh(' + JSON.stringify(ROUND) + ')');
   check('a video and its sound are on the timeline', r.n === 2, r);
   const id = r.id;
@@ -194,6 +204,10 @@ function matched(a, b) {
     least: { after: loopLeastRow.previousElementSibling.className, dot: getComputedStyle(loopLeastRow.querySelector('.loop-dot')).backgroundColor,
       label: loopLeastRow.querySelector('.loop-time__label').textContent, until: loopRangeRow.querySelector('.loop-time__label').textContent, hint: document.querySelectorAll('.loop-info > .loop-hint').length },
     offset: [loopOffsetSlider.min, loopOffsetSlider.max, loopOffsetSlider.value, loopOffsetBox.value],
+    level: { value: loopLevel.value, chosen: loopS.level, options: [...loopLevel.options].map((o) => o.textContent),
+      tints: [...loopLevel.options].map((o) => o.style.backgroundColor), inks: [...loopLevel.options].map((o) => o.style.color),
+      box: loopLevel.style.backgroundColor, hint: [...loopLevelHint.children].map((n) => n.textContent),
+      ask: !!loopLevel.parentElement.querySelector('.loop-ask__mark'), source: [loopS.srcW, loopS.srcH] },
     order: [...loopTitle.parentElement.children].map((n) => n.id || n.className.split(' ')[0]) };`);
   check('Loop... opens the Loop Editor in a window of its own, named for the track',
     r.open && r.popped && r.title === 'Loop Editor - Editing Video 1', r);
@@ -204,10 +218,29 @@ function matched(a, b) {
   check('with a requirement of 1%, a minimum of 1.0 s and Copy chosen, and no slider for how many to suggest',
     r.loop.need === 1 && r.loop.least === 1 && r.loop.mode === 'copy' && r.modes[1][2] === true && r.noMax, r);
   check('Per pixel color offset stands under Matching pixel requirement, 0 to 100%, at 5%',
-    r.loop.offset === 5 && r.rows[0] === 'Matching pixel requirement:' && r.rows[1] === 'Per pixel color offset:'
+    r.loop.offset === 5 && r.rows[1] === 'Matching pixel requirement:' && r.rows[2] === 'Per pixel color offset:'
     && r.offset.join(',') === '0,100,5,5', r);
-  check('the settings are the requirement, the colour offset and the reversed search',
-    r.rows.join('|') === 'Matching pixel requirement:|Per pixel color offset:|Search matching frames reversed: Match by given end frame', r.rows);
+  check('the settings are Comparison Fidelity, the requirement, the colour offset and the reversed search',
+    r.rows.join('|') === 'Comparison Fidelity:|Matching pixel requirement:|Per pixel color offset:|Search matching frames reversed: Match by given end frame', r.rows);
+  // V5.6.1. The levels, for a track of 1280 by 720.
+  const rgb = (text) => (text.match(/\d+/g) || []).map(Number);
+  console.log('       levels: ' + r.level.options.join(', '));
+  console.log('       hint: ' + r.level.hint.join(' | '));
+  check('Comparison Fidelity is a list of levels from "Rough estimate (64x36)" over "Exact match (512x288)" to the track\'s own "720p (1280x720)", each with the size it compares at',
+    r.level.options.join('|') === 'Rough estimate (64x36)|Estimate (96x56)|Loose comparison (128x72)|Comparison (192x108)|Close comparison (256x144)|Near exact match (384x216)|Exact match (512x288)|720p (1280x720)',
+    r.level);
+  check('a track of 720p is offered nothing finer than 720p', !r.level.options.some((o) => /1080p|1440p|2160p|Source size/.test(o)), r.level.options);
+  check('it opens on "Loose comparison"', r.level.value === 'loose' && r.level.chosen === 'loose', r.level);
+  const tints = r.level.tints.map(rgb);
+  check('the levels are tinted: light green first, green for Loose comparison, yellow for Close comparison, towards orange after it',
+    tints[0][1] > 230 && tints[0][0] > 180 && tints[2][1] > 180 && tints[2][0] < 100 && tints[4][0] > 220 && tints[4][1] > 200 && tints[4][2] < 100
+    && tints[6][0] > 230 && tints[6][1] < tints[4][1] && r.level.inks.every((ink) => rgb(ink).join(',') === '17,17,20'), r.level);
+  check('and 720p is orange', tints[7][0] > 230 && tints[7][1] > 110 && tints[7][1] < 150 && tints[7][2] < 60, tints[7]);
+  check('the closed list has the chosen level\'s colour', rgb(r.level.box).join(',') === tints[2].join(','), r.level);
+  check('a ? behind it says what is compared and about how long a minute of video takes',
+    r.level.ask && r.level.hint.length === 3 && r.level.hint[0] === 'Compares the picture at 128 x 72. One pixel of that is about 10 x 10 pixels of this track'
+    && /^A search takes (under a second|about [\d.]+ s) per minute of video$/.test(r.level.hint[1])
+    && /^Searching the same stretch again takes (under a second|about [\d.]+ s)$/.test(r.level.hint[2]), r.level.hint);
   check('Minimum loop length stands under Current frame and Search until, with a magenta circle of its own',
     r.least.after === 'loop-info__grid' && r.least.until === 'Search until:' && r.least.dot === 'rgb(255, 77, 225)' && r.least.label === 'Minimum loop length:' && r.least.hint === 0, r.least);
   check('Cut, Copy and Confirm cannot be pressed before a loop is chosen', r.confirm === true && r.modes.every((m) => m[1] === true), r);
@@ -223,13 +256,13 @@ function matched(a, b) {
     return { canvas: [Math.round(c.left), Math.round(c.right)],
       settings: [Math.round(loopTitle.parentElement.querySelector('.loop-settings').getBoundingClientRect().left), Math.round(loopTitle.parentElement.querySelector('.loop-settings').getBoundingClientRect().right)],
       info: [Math.round(loopTitle.parentElement.querySelector('.loop-info').getBoundingClientRect().left), Math.round(loopTitle.parentElement.querySelector('.loop-info').getBoundingClientRect().right)],
-      boxes: [loopNeedBox, loopOffsetBox, loopFromEnd, loopEndBox, loopRangeBox, loopLeastBox].map(box),
+      boxes: [loopLevel, loopNeedBox, loopOffsetBox, loopFromEnd, loopEndBox, loopRangeBox, loopLeastBox].map(box),
       slider: [Math.round(slider.left), Math.round(slider.right), Math.round(end.left), box(loopLeastBox) - loopLeastBox.getBoundingClientRect().width] };`);
   const near = (a, b) => Math.abs(a - b) <= 1;
   const inside = (e) => near(e.settings[0], e.canvas[0]) && near(e.settings[1], e.canvas[1]) && near(e.info[0], e.canvas[0]) && near(e.info[1], e.canvas[1]);
   let e = await edges();
   check('the settings and the moments reach from the picture\'s left side to its right', inside(e), e);
-  check('every box and the tick end on the picture\'s right side, the Search until box beside its ? as well', e.boxes.every((x) => near(x, e.canvas[1])), e);
+  check('every box, the list and the tick end on the picture\'s right side, the Search until box and the list beside their ? as well', e.boxes.every((x) => near(x, e.canvas[1])), e);
   check('the minimum loop length\'s slider fills the second column, from where End Frame starts to its box',
     near(e.slider[0], e.slider[2]) && e.slider[3] - e.slider[1] > 4 && e.slider[3] - e.slider[1] < 14, e);
   await pop.send('Emulation.setDeviceMetricsOverride', { width: 1800, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -238,6 +271,14 @@ function matched(a, b) {
   await pop.send('Emulation.clearDeviceMetricsOverride');
   await run('fitLoopWindow(); await window.__l.wait(300);');
   check('on a big window, where the picture is held by its height, they stay between its sides', inside(e) && e.canvas[1] - e.canvas[0] < 0.8 * 1800 - 50, e);
+
+  box = await rectOf("loopLevel.parentElement.querySelector('.loop-ask__mark')");
+  await mouseOn(pop)('mouseMoved', box.cx, box.cy, 'none');
+  await pause(200);
+  r = await run(`const popup = loopLevelHint; const b = popup.getBoundingClientRect(); const m = loopLevel.getBoundingClientRect();
+    return { shown: getComputedStyle(popup).display, below: b.top >= m.bottom, inside: b.left >= 0 && b.right <= window.__l.popWidth(), top: b.top };`);
+  await mouseOn(pop)('mouseMoved', 5, 5, 'none');
+  check('the hint opens under its ? while the pointer is on it, inside the window', r.shown === 'block' && r.below && r.inside, r);
 
   // ---- the handles and the boxes ----
   let p0 = await run('return window.__l.at(0);');
@@ -367,7 +408,7 @@ function matched(a, b) {
     r.loop.start === 0.5 && r.loop.least === 1 && Math.abs(r.loop.range - 10.6) < 1e-4 && r.bar.search && !r.bar.red && r.bar.out === null, r);
 
   // ---- the search ----
-  box = await rectOf('loopSearchBtn');
+  box = await seenRectOf('loopSearchBtn');
   await popClick(box.cx, box.cy);
   r = await run(`const first = { bar: !loopProgress.hidden, button: loopSearchBtn.hidden };
     const done = await window.__l.searched();
@@ -385,6 +426,19 @@ function matched(a, b) {
       wide: window.outerWidth };`);
   const n = r.loop.list.length;
   const foundFrames = r.loop.list.map((x) => x.frame);
+  // V5.6.1. Every frame that is not within three frames of a round: the bars are somewhere else in it.
+  const aware = await run(`const f = loopS.found; let worst = 0; let at = -1; let counted = 0;
+    for (let i = f.ref + 30; i < f.times.length - 3; i++) {
+      const d = (i + 1 - f.ref) % 80;
+      if (d <= 3 || d >= 77) continue;
+      counted += 1;
+      const score = loopFinder.scoreAt(f, i, 5);
+      if (score > worst) { worst = score; at = i; }
+    }
+    return { worst, at, counted, size: f.size };`);
+  console.log('       the best match of a frame with the bars elsewhere: ' + aware.worst.toFixed(2) + '% (frame ' + aware.at + ' of ' + aware.counted + ')');
+  check('a frame whose bars are somewhere else matches by little, however much of the picture stands still', aware.counted > 200 && aware.worst < 40, aware);
+  check('the search compared at 128 by 72', aware.size.w === 128 && aware.size.h === 72, aware.size);
   console.log('       found ' + n + ': ' + r.loop.list.map((x) => x.score.toFixed(2) + '% ' + x.seconds.toFixed(3) + 's').join(', '));
   check('the search finds the three frames the picture comes round on, 80 frames apart, as its three best',
     n >= 3 && r.rounds.slice().sort().join(',') === '0,1,2' && r.loop.list.slice(0, 3).every((x) => x.score > 99), r.loop.list);
@@ -421,7 +475,7 @@ function matched(a, b) {
     r.overflow === 'auto' && r.scroll > r.client && r.bar > 4 && r.end <= r.right, r);
 
   // ---- Rerun search is seen to run ----
-  box = await rectOf('loopRerunBtn');
+  box = await seenRectOf('loopRerunBtn');
   await popClick(box.cx, box.cy);
   r = await run(`const during = { bar: !loopProgress.hidden, found: loopFound.hidden, faint: getComputedStyle(loopCards).opacity };
     const before = ${JSON.stringify(foundFrames)};
@@ -475,12 +529,46 @@ function matched(a, b) {
   check('the offset changes the list at once, nothing searched anew, and 5% gives the first list back',
     r.same && r.back.join(',') === r.at5.join(',') && r.box === '5', r);
 
-  // ---- a found frame chosen ----
-  box = await rectOf(`loopCards.querySelectorAll('.loop-card canvas')[${k}]`);
+  // ---- V5.6.1: another level ----
+  await run('loopLevel.focus();');
+  await key(pop, 'ArrowDown', 'ArrowDown', 40);
+  await pause(300);
+  r = await run(`return { level: loopS.level, value: loopLevel.value, listed: loopS.listed, search: !loopSearchBtn.hidden, cards: loopCards.children.length,
+    saved: appSettings.loopFidelity, box: loopLevel.style.backgroundColor, tint: loopLevel.options[3].style.backgroundColor,
+    hint: loopLevelHint.children[0].textContent };`);
+  check('Down on the list chooses the next finer level, "Comparison", in its own colour, and the hint follows',
+    r.level === 'plain' && r.value === 'plain' && r.box === r.tint && /192 x 108/.test(r.hint), r);
+  check('the found frames are dropped and the search button is back, since they were found at the other level',
+    !r.listed && r.search && r.cards === 0, r);
+  check('the level is kept for the next time', r.saved === 'plain', r);
+  box = await seenRectOf('loopSearchBtn');
   await popClick(box.cx, box.cy);
-  r = await run(`const card = loopCards.querySelectorAll('.loop-card')[${k}];
+  r = await run(`const done = await window.__l.searched();
+    return { size: loopS.found.size, decoded: loopS.found.decoded, rounds: [1, 2, 3].map((k) => window.__l.round(k)), list: done.list };`);
+  check('a search at it reads the track again, compares at 192 by 108 and finds the three rounds as its best',
+    r.size.w === 192 && r.size.h === 108 && r.decoded && r.rounds.slice().sort().join(',') === '0,1,2' && r.list.slice(0, 3).every((x) => x.score > 99), r);
+  r = await run(`window.__l.set(loopLevel, 'exact'); await window.__l.wait(200);
+    const dropped = !loopS.listed;
+    const began = performance.now();
+    runLoopSearch();
+    const done = await window.__l.searched();
+    const fine = { size: loopS.found.size, rounds: [1, 2, 3].map((k) => window.__l.round(k)), top: done.list.slice(0, 3).map((x) => x.score), ms: Math.round(performance.now() - began - 700) };
+    window.__l.set(loopLevel, 'plain'); await window.__l.wait(200);
+    runLoopSearch();
+    const back = await window.__l.searched();
+    return { dropped, fine, back: back.list.length, k: window.__l.round(1), other: window.__l.round(2), level: loopS.level };`);
+  console.log('       Exact match: ' + r.fine.size.w + 'x' + r.fine.size.h + ', ' + r.fine.ms + ' ms for the search, best ' + r.fine.top.join(' '));
+  check('"Exact match" compares at 512 by 288 and finds the three rounds too',
+    r.dropped && r.fine.size.w === 512 && r.fine.size.h === 288 && r.fine.rounds.slice().sort().join(',') === '0,1,2' && r.fine.top.every((x) => x > 99), r);
+  const k2 = r.k;
+  const other2 = r.other;
+
+  // ---- a found frame chosen ----
+  box = await seenRectOf(`loopCards.querySelectorAll('.loop-card canvas')[${k2}]`);
+  await popClick(box.cx, box.cy);
+  r = await run(`const card = loopCards.querySelectorAll('.loop-card')[${k2}];
     return { loop: window.__l.loop(), border: getComputedStyle(card).borderColor, no: getComputedStyle(card.querySelector('.loop-card__no')).backgroundColor,
-      flag: getComputedStyle(loopFlags.querySelectorAll('.loop-flag b')[${k}]).backgroundColor, other: getComputedStyle(loopFlags.querySelectorAll('.loop-flag b')[${other}]).backgroundColor,
+      flag: getComputedStyle(loopFlags.querySelectorAll('.loop-flag b')[${k2}]).backgroundColor, other: getComputedStyle(loopFlags.querySelectorAll('.loop-flag b')[${other2}]).backgroundColor,
       endBox: loopEndBox.value, confirm: loopConfirmBtn.disabled, modes: [...loopModeBox.querySelectorAll('button')].map((b) => b.disabled), result: loopResult() };`);
   check('a click on a found frame chooses it: its border green, its number and its handle yellow',
     r.border === 'rgb(120, 200, 140)' && r.no === 'rgb(245, 216, 74)' && r.flag === 'rgb(245, 216, 74)' && r.other === 'rgb(240, 160, 64)', r);
@@ -501,7 +589,7 @@ function matched(a, b) {
       }
       return draw(src, ...rest);
     };
-    const play = loopCards.querySelectorAll('.loop-card__play')[${k}];
+    const play = loopCards.querySelectorAll('.loop-card__play')[${k2}];
     play.click();
     await window.__l.wait(1200);
     const label = play.textContent;
@@ -539,7 +627,7 @@ function matched(a, b) {
 
   // ---- Copy from original ----
   let before = await run('return window.__l.state();');
-  box = await rectOf('loopConfirmBtn');
+  box = await seenRectOf('loopConfirmBtn');
   await popClick(box.cx, box.cy);
   await pause(400);
   r = await run('return { open: !loopModal.hidden, layers: window.__l.state(), selected: selectedLayerId, undo: undoCounts().undo };');
@@ -559,6 +647,8 @@ function matched(a, b) {
   await run(`openLoop(${JSON.stringify(id)}); await window.__l.wait(1200);`);
   await popWindow();
   const click2 = clickOn(pop);
+  r = await run('return { level: loopS.level, value: loopLevel.value, box: loopLevel.style.backgroundColor, tint: loopLevel.options[3].style.backgroundColor };');
+  check('opened again, the window is on the level used last', r.level === 'plain' && r.value === 'plain' && r.box === r.tint, r);
   box = await rectOf('loopFromEnd');
   await click2(box.cx, box.cy);
   r = await run('return { ...window.__l.loop(), bar: window.__l.bar() };');
@@ -566,20 +656,20 @@ function matched(a, b) {
     r.fromEnd && r.start === null && Math.abs(r.end - 319 / 30) < 1e-4 && r.range === 0, r);
   check('and the bar stands a minimum loop length before the end frame\'s end', Math.abs(r.bar.at - (320 / 30 - 1)) < 0.02 && !r.bar.red, r.bar);
   await run("loopEndBox.focus(); window.__l.set(loopEndBox, '8'); loopEndBox.blur(); await window.__l.wait(200);");
-  box = await rectOf('loopSearchBtn');
+  box = await seenRectOf('loopSearchBtn');
   await click2(box.cx, box.cy);
   r = await run('const loop = await window.__l.searched(); return { ...loop, rounds: [1, 2, 3].map((k) => window.__l.round(k)) };');
   check('the search then finds the frames to start on, each a round earlier',
     r.list.length >= 3 && Math.abs(r.end - 8) < 1e-4 && r.rounds.slice().sort().join(',') === '0,1,2'
     && Math.abs(r.list[r.rounds[0]].at - (8 + 1 / 30 - 80 / 30)) < 1e-4, r);
-  box = await rectOf(`loopCards.querySelectorAll('.loop-card canvas')[${r.rounds[1]}]`);
+  box = await seenRectOf(`loopCards.querySelectorAll('.loop-card canvas')[${r.rounds[1]}]`);
   await click2(box.cx, box.cy);
-  box = await rectOf("loopModeBox.querySelector('[data-mode=\"cut\"]')");
+  box = await seenRectOf("loopModeBox.querySelector('[data-mode=\"cut\"]')");
   await click2(box.cx, box.cy);
   r = await run('return { loop: window.__l.loop(), result: loopResult() };');
   check('the one two rounds long chosen and Cut original picked', r.loop.mode === 'cut' && Math.abs(r.loop.start - (8 + 1 / 30 - 160 / 30)) < 1e-4, r);
   const want = r.result;
-  box = await rectOf('loopConfirmBtn');
+  box = await seenRectOf('loopConfirmBtn');
   await click2(box.cx, box.cy);
   await pause(400);
   r = await run('return { open: !loopModal.hidden, layers: window.__l.state() };');
@@ -600,6 +690,69 @@ function matched(a, b) {
     const gone = loopModal.hidden; undoRedo(false); setLayers(timelineModel.trimGroup(layers, ${JSON.stringify(id)}, 'end', 99)); return gone;`);
   check('the track cut another way under the window closes the window', r === true, r);
 
+  // ---- V5.6.2: a track at its own size, too large to hold ----
+  if (!fs.existsSync(LARGE)) {
+    execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-stream_loop', '3', '-i', W + '/long1080.mp4', '-c', 'copy', '-an', LARGE]);
+  }
+  r = await run('return window.__l.fresh(' + JSON.stringify(LARGE) + ')');
+  const large = r.id;
+  await run(`openLoop(${JSON.stringify(large)}); await window.__l.wait(1500);`);
+  await popWindow();
+  const click4 = clickOn(pop);
+  r = await run(`const last = loopLevel.options[loopLevel.options.length - 1];
+    const before = loopS.level;
+    window.__l.set(loopLevel, 'p1080'); await window.__l.wait(200);
+    return { options: [...loopLevel.options].map((o) => o.textContent), tint: last.style.backgroundColor, ink: last.style.color, before,
+      level: loopS.level, box: loopLevel.style.backgroundColor, boxInk: loopLevel.style.color, hint: [...loopLevelHint.children].map((n) => n.textContent),
+      frames: loopS.frames };`);
+  console.log('       levels: ' + r.options.slice(-3).join(', ') + '   hint: ' + r.hint.join(' | '));
+  const red = rgb(r.tint);
+  check('a track of 1080p has the levels up to "1080p (1920x1080)" and none past it',
+    r.options.length === 9 && r.options[7] === '720p (1280x720)' && r.options[8] === '1080p (1920x1080)', r.options);
+  check('1080p is red with white writing, in the list and on the closed list once chosen',
+    red[0] > 200 && red[1] < 80 && red[2] < 80 && rgb(r.ink).join(',') === '255,255,255' && r.level === 'p1080' && r.box === r.tint && rgb(r.boxInk).join(',') === '255,255,255', r);
+  check('its hint says every pixel is compared, and about how long that takes',
+    r.hint[0] === 'Compares every pixel of the picture: 1920 x 1080' && /^A search takes about [\d.]+ (s|min) per minute of video$/.test(r.hint[1])
+    && /^Searching the same stretch again takes about [\d.]+ (s|min)$/.test(r.hint[2]), r.hint);
+  // Stopped in the middle, and then let run.
+  box = await seenRectOf('loopSearchBtn');
+  await click4(box.cx, box.cy);
+  await pause(700);
+  r = await run('return { searching: loopS.searching, bar: !loopProgress.hidden, text: loopProgressText.textContent };');
+  box = await seenRectOf('loopStopBtn');
+  await click4(box.cx, box.cy);
+  await pause(600);
+  const halted = await run('return { searching: loopS.searching, listed: loopS.listed, search: !loopSearchBtn.hidden, note: loopS.note };');
+  check('a search at it shows its bar, and Stop ends it with nothing found and no complaint',
+    r.searching && r.bar && !halted.searching && !halted.listed && halted.search && halted.note === '', { r, halted });
+  box = await seenRectOf('loopSearchBtn');
+  let began = Date.now();
+  await click4(box.cx, box.cy);
+  r = await run(`const done = await window.__l.searched();
+    const f = loopS.found;
+    return { list: done.list, held: f.held, threads: f.threads, size: f.size, decoded: f.decoded, frames: f.times.length };`);
+  const tookFirst = Date.now() - began - 700;
+  const rounds = r.list.filter((x) => x.score > 99).map((x) => Math.round(x.seconds * 30)).sort((a, b) => a - b);
+  check('the search compares all its frames at 1920 by 1080 while it reads them, holding none',
+    r.size.w === 1920 && r.size.h === 1080 && r.held === false && r.decoded && r.frames >= 715, r);
+  check('and finds the three frames the picture comes round on, 180 frames apart, each 100.00%', rounds.join(',') === '180,360,540', r.list);
+  box = await seenRectOf('loopRerunBtn');
+  began = Date.now();
+  await click4(box.cx, box.cy);
+  const again = await run(`const done = await window.__l.searched(); return { list: done.list.map((x) => x.frame), decoded: loopS.found.decoded };`);
+  const tookAgain = Date.now() - began - 700;
+  console.log('       1080p, ' + r.frames + ' frames on ' + r.threads + ' threads: ' + tookFirst + ' ms, and again ' + tookAgain + ' ms');
+  check('Rerun search reads the track again and finds the same frames', again.decoded && again.list.join(',') === r.list.map((x) => x.frame).join(','), again);
+  await run(`window.__l.set(loopLevel, 'p720'); await window.__l.wait(200); runLoopSearch();`);
+  r = await run(`const done = await window.__l.searched();
+    const f = loopS.found;
+    const out = { held: f.held, threads: f.threads, size: f.size, rounds: done.list.filter((x) => x.score > 99).map((x) => Math.round(x.seconds * 30)).sort((a, b) => a - b) };
+    window.__l.set(loopLevel, 'loose'); await window.__l.wait(200);
+    cancelLoop();
+    return out;`);
+  check('at 720p the same track is still small enough to hold, and the rounds are found there too',
+    r.held === true && r.size.w === 1280 && r.size.h === 720 && r.rounds.join(',') === '180,360,540', r);
+
   // ---- a cut loop exported: the file's frames are the loop's, each once ----
   r = await run('return window.__l.fresh(' + JSON.stringify(COUNTED) + ')');
   const counted = r.id;
@@ -608,7 +761,7 @@ function matched(a, b) {
   const click3 = clickOn(pop);
   await run("loopStartBox.focus(); window.__l.set(loopStartBox, '1.2'); loopStartBox.blur(); await window.__l.wait(200);");
   await run('window.__l.set(loopNeedSlider, 90); await window.__l.wait(150);');
-  box = await rectOf('loopSearchBtn');
+  box = await seenRectOf('loopSearchBtn');
   await click3(box.cx, box.cy);
   r = await run(`const loop = await window.__l.searched();
     const text = loopFoundText.textContent;
@@ -628,11 +781,11 @@ function matched(a, b) {
     check('more than five of them: five across, and a bar to scroll the rest', r.row.rights[4] <= r.row.right && r.row.rights[5] > r.row.right && r.row.scroll > r.row.client, r.row);
   }
   await run("loopEndBox.focus(); window.__l.set(loopEndBox, '2.5'); loopEndBox.blur(); await window.__l.wait(200);");
-  box = await rectOf("loopModeBox.querySelector('[data-mode=\"cut\"]')");
+  box = await seenRectOf("loopModeBox.querySelector('[data-mode=\"cut\"]')");
   await click3(box.cx, box.cy);
   r = await run('return { loop: window.__l.loop(), result: loopResult() };');
   check('a loop set by hand from frame 37 to frame 76', r.loop.start === 1.2 && r.loop.end === 2.5 && Math.abs(r.result.seconds - 40 / 30) < 1e-5, r);
-  box = await rectOf('loopConfirmBtn');
+  box = await seenRectOf('loopConfirmBtn');
   await click3(box.cx, box.cy);
   await pause(400);
   const file = OUT + '/cut.mp4';
@@ -652,6 +805,7 @@ function matched(a, b) {
     check('the file is the loop\'s 40 frames, the first to the last, each once', which.join(',') === wanted.join(','), which);
   }
   await run('undoRedo(false); await window.__l.wait(200);');
+  await run('appSettings.loopFidelity = null; await window.lwclipper.setSettings({ loopFidelity: null });');
 
   if (pop) pop.close();
   cdp.close();

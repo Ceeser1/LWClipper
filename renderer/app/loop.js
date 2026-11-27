@@ -48,6 +48,8 @@ const loopNeedBox = el('loopNeedBox');
 const loopOffsetSlider = el('loopOffsetSlider');
 const loopOffsetBox = el('loopOffsetBox');
 const loopFromEnd = el('loopFromEnd');
+const loopLevel = el('loopLevel');
+const loopLevelHint = el('loopLevelHint');
 const loopStage = el('loopStage');
 const loopCanvas = el('loopCanvas');
 const loopPlayBtn = el('loopPlayBtn');
@@ -334,6 +336,9 @@ function openLoop(layerId) {
     ...facts,
     cropW: facts.crop ? facts.crop.width : (facts.srcW || 16),
     cropH: facts.crop ? facts.crop.height : (facts.srcH || 9),
+    // The Comparison Fidelity levels this track has, and the one chosen.
+    levels: [],
+    level: loopFinder.LEVEL_DEFAULT,
     sourceDuration: layer.sourceDuration,
     fps,
     fd: 1 / fps,
@@ -370,6 +375,12 @@ function openLoop(layerId) {
     showing: new Map(),
   };
   const s = loopS;
+  // The user: "the selectable compare-quality options must be limited be the
+  // source tracks quality itself". The level used last, or where this track
+  // does not have it, the finest it has below that.
+  s.levels = loopFinder.levelsFor(s.cropW, s.cropH);
+  s.level = loopFinder.levelAmong(s.levels, loopLevelSaved()).id;
+  buildLoopLevels();
   // The playhead's frame when it is on the track, so the window opens on
   // what the preview was showing.
   if (compositeAt >= layer.start && compositeAt < timelineModel.endOf(layer)) {
@@ -757,6 +768,7 @@ function showLoop(except) {
   const put = (box, text) => {
     if (except !== box) box.value = text;
   };
+  showLoopLevel();
   loopNeedSlider.value = String(s.need);
   put(loopNeedBox, String(s.need));
   loopOffsetSlider.value = String(s.offset);
@@ -1190,6 +1202,117 @@ bindNumberField({
   },
 });
 
+// ---- Comparison Fidelity ----
+//
+// V5.6.1. The user: "lets give the users a dropdown in different "Comparison
+// Fidelity", aka "time consuming" levels ... with a "?" hint behind it that
+// shows the compared quality and about time it will take if used per minute".
+// And its colours: "Tint "Rough estimate (64x36) light green, going through
+// green "Loose comparison" (128x72) which will be the detault, over "Close
+// comparison" as yellow, from then onwards it goes uphill with pixels: 720p as
+// orange, 1080p as red, 1440p as deeper red, 2160p as even deeper red almost
+// black".
+
+/** The level chosen the last time, or the default while none ever was. */
+function loopLevelSaved() {
+  const saved = typeof appSettings === 'object' && appSettings && appSettings.loopFidelity;
+  return typeof saved === 'string' && saved ? saved : loopFinder.LEVEL_DEFAULT;
+}
+
+/**
+ * A level's name as t() sees it (loopFinder.js LEVELS has them as plain
+ * text). Literals, so that check-locales.js can find them. The ones named by
+ * their size are the same in every language.
+ */
+function loopLevelWord(name) {
+  const words = {
+    'Rough estimate': t('Rough estimate'),
+    Estimate: t('Estimate'),
+    'Loose comparison': t('Loose comparison'),
+    Comparison: t('Comparison'),
+    'Close comparison': t('Close comparison'),
+    'Near exact match': t('Near exact match'),
+    'Exact match': t('Exact match'),
+  };
+  return words[name] || name;
+}
+
+/** A level as the list names it: its name and the size it compares at. A track's own size is "Source size". */
+function loopLevelName(level) {
+  const size = level.w + 'x' + level.h;
+  return (level.name ? loopLevelWord(level.name) : t('Source size')) + ' (' + size + ')';
+}
+
+/** The list filled with this track's levels, each on its colour. */
+function buildLoopLevels() {
+  const s = loopS;
+  loopLevel.textContent = '';
+  for (const level of s.levels) {
+    const option = loopLevel.ownerDocument.createElement('option');
+    option.value = level.id;
+    option.textContent = loopLevelName(level);
+    option.style.backgroundColor = level.tint;
+    option.style.color = level.dark ? '#111114' : '#ffffff';
+    loopLevel.appendChild(option);
+  }
+}
+
+/** A stretch of time as the hint says it: "under a second", "about 3 s", "about 2 min". */
+function loopAbout(seconds) {
+  if (seconds < 0.95) return t('under a second');
+  if (seconds < 9.5) return t('about {n} s', { n: seconds.toFixed(1) });
+  if (seconds < 90) return t('about {n} s', { n: Math.round(seconds) });
+  return t('about {n} min', { n: (seconds / 60).toFixed(seconds < 600 ? 1 : 0) });
+}
+
+/** The chosen level on the box, in its colour, and the "?" beside it saying what it compares and about how long that takes. */
+function showLoopLevel() {
+  const s = loopS;
+  const level = s.levels.find((l) => l.id === s.level) || s.levels[0];
+  if (!level) return;
+  loopLevel.value = level.id;
+  loopLevel.style.backgroundColor = level.tint;
+  loopLevel.style.color = level.dark ? '#111114' : '#ffffff';
+  const lines = [];
+  if (level.own) {
+    lines.push(t('Compares every pixel of the picture: {w} x {h}', { w: level.w, h: level.h }));
+  } else {
+    lines.push(t('Compares the picture at {w} x {h}. One pixel of that is about {a} x {b} pixels of this track', {
+      w: level.w, h: level.h, a: Math.round(s.cropW / level.w), b: Math.round(s.cropH / level.h),
+    }));
+  }
+  // A minute of the file: its own frames, read and compared, on this
+  // machine's threads. A stretch too large to keep is read again for every
+  // search (loopScan.js), and once more the first time, for its usual picture.
+  const cost = loopFinder.searchSeconds({
+    srcW: s.srcW, srcH: s.srcH, w: level.w, h: level.h, frames: s.fps * 60, cores: navigator.hardwareConcurrency || 4,
+  });
+  lines.push(t('A search takes {t} per minute of video', { t: loopAbout(cost.learn + cost.read + cost.compare) }));
+  lines.push(t('Searching the same stretch again takes {t}', { t: loopAbout(cost.held ? cost.compare : cost.read + cost.compare) }));
+  const key = lines.join('|');
+  if (loopLevelHint.dataset.key === key) return;
+  loopLevelHint.dataset.key = key;
+  loopLevelHint.textContent = '';
+  for (const line of lines) {
+    const span = loopLevelHint.ownerDocument.createElement('span');
+    span.textContent = line;
+    loopLevelHint.appendChild(span);
+  }
+}
+
+// Another level: what was found was found at the old one, so the list goes
+// and the search button is back. Kept for the next time the window opens.
+loopLevel.addEventListener('change', () => {
+  const s = loopS;
+  if (!s || !s.levels.some((l) => l.id === loopLevel.value) || loopLevel.value === s.level) return;
+  if (s.playing) stopLoopPlay();
+  s.level = loopLevel.value;
+  if (typeof appSettings === 'object' && appSettings) appSettings.loopFidelity = s.level;
+  if (window.lwclipper && window.lwclipper.setSettings) window.lwclipper.setSettings({ loopFidelity: s.level });
+  staleLoopList();
+  showLoop(null);
+});
+
 loopFromEnd.addEventListener('change', () => {
   const s = loopS;
   if (!s) return;
@@ -1236,6 +1359,7 @@ async function runLoopSearch() {
     mode: s.fromEnd ? 'end' : 'start',
     // The middle of the set frame, so it is that frame and not the one before.
     at: set + loopFrameSpan(set) / 2,
+    level: s.level,
   };
   const token = ++s.token;
   const began = performance.now();

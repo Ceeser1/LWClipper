@@ -1846,7 +1846,7 @@ const timelineModel = (() => {
   //   wipe      a straight edge crossing the picture in a direction
   //   iris      a shape opening from the middle, or closing onto it
   //   clock     a hand sweeping round the middle
-  //   blinds    slats opening side by side
+  //   blinds    slats opening side by side, in a direction
   //   dissolve  blocks appearing in no order
   //   slide     the new picture pushing the old one out in a direction
   //   zoom      the new picture growing from the middle, turning if asked
@@ -1863,7 +1863,7 @@ const timelineModel = (() => {
     wipe: { angle: 0, soft: 0.1 },
     iris: { shape: 'circle', soft: 0.1, reverse: false },
     clock: { start: 270, clockwise: true, soft: 0.05 },
-    blinds: { count: 8, vertical: false, soft: 0 },
+    blinds: { count: 8, angle: 90, soft: 0 },
     dissolve: { rows: 24, soft: 0.2 },
     slide: { angle: 0 },
     zoom: { turns: 0 },
@@ -1895,7 +1895,11 @@ const timelineModel = (() => {
       return { kind: 'clock', start: directionOf(v.start, d.start), clockwise: v.clockwise !== false, soft: soft() };
     }
     if (v.kind === 'blinds') {
-      return { kind: 'blinds', count: Math.round(within(v.count, 2, 64, d.count)), vertical: bool(v.vertical), soft: soft() };
+      // The way each slat opens, in degrees like a wipe's. Before 5.6.4 the
+      // slats were Horizontal, opening downwards (90), or Vertical, opening
+      // to the right (0), which a file of then still opens as.
+      const was = v.vertical === undefined ? d.angle : (bool(v.vertical) ? 0 : 90);
+      return { kind: 'blinds', count: Math.round(within(v.count, 2, 64, d.count)), angle: directionOf(v.angle, was), soft: soft() };
     }
     if (v.kind === 'dissolve') return { kind: 'dissolve', rows: Math.round(within(v.rows, 2, 200, d.rows)), soft: soft() };
     if (v.kind === 'slide') {
