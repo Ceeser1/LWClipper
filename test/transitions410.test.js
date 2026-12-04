@@ -656,7 +656,9 @@ test('a filter graph too long for a command line goes to ffmpeg in a file', () =
 test('the fade pop-up has a Transition row under its curves, on a picture only', () => {
   const menu = CLIPS.slice(CLIPS.indexOf('function openFadeMenu('), CLIPS.indexOf('function bindFadeMenu('));
   assert.ok(menu.indexOf("row.className = 'clip-menu__item clip-fade-transition'") > menu.indexOf('timelineModel.FADE_CURVE_IDS'));
-  assert.match(menu, /if \(layer\.type === 'video'\) \{/);
+  // V5.7. And only in a mode that shows transitions (src/editingMode.js).
+  assert.match(menu, /const transitions = layer\.type === 'video' && modeAllows\('transitions'\);/);
+  assert.match(menu, /if \(transitions\) \{/);
   assert.match(menu, /label\.textContent = t\('Transition'\)/);
   assert.match(menu, /transitionName\(cross \? cross\.transition : timelineModel\.transitionsOf\(layer\)\[which\]\)/);
   assert.match(menu, /row\.addEventListener\('click', \(\) => openTransition\(layerId, which\)\)/);

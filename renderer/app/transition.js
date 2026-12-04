@@ -154,7 +154,7 @@ function transitionDraftLayers() {
  */
 function openTransition(layerId, which) {
   const pressed = timelineModel.layerById(layers, layerId);
-  if (!pressed || pressed.type !== 'video' || busy || !timelineDriving()) return;
+  if (!pressed || pressed.type !== 'video' || busy || !timelineDriving() || !modeAllows('transitions')) return;
   const cross = timelineModel.overlapOf(layers, layerId, which);
   const id = cross ? cross.into : layerId;
   const end = cross ? 'in' : (which === 'out' ? 'out' : 'in');

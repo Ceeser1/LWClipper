@@ -716,7 +716,7 @@ function subMenuEntry(menu, label, enabled, fill) {
  * and Cancel on that first opening takes it off again.
  */
 function addGenMedia(form, at, variant) {
-  if (!timelineDriving() || busy) return;
+  if (!timelineDriving() || busy || !modeAllows('genMedia')) return;
   // V3.6.2. Its settings open in a window, asked about before anything is
   // added, so Abort adds nothing. V3.8.2: only the same kind of window being
   // open, or Crop Render Frame, is in the way.
@@ -1145,7 +1145,9 @@ async function openProjectPath(filePath) {
   // V4.11.2. Without the maximizing that goes with the switch: it may be put
   // back a few lines down, and a window that grew to the whole screen for a
   // project that then did not open would stay that way in simple editing.
-  if (wasSimple) await setAdvancedEditing(true, { maximize: false });
+  // V5.7. Out of Easy it is Advanced, the next mode up; a project that needs
+  // Expert's tools is one switch further.
+  if (wasSimple) await setEditingMode('advanced', { maximize: false });
   // Anything that ends without a project open puts the switch back, because
   // nothing else about the window changed either.
   // V3.8.4. With a project open, the Different LWC Project question instead:
@@ -1157,19 +1159,19 @@ async function openProjectPath(filePath) {
     : how === 'open' ? await confirmDiscard()
       : how === 'merge' || how === 'discard';
   if (!ready) {
-    if (wasSimple) await setAdvancedEditing(false);
+    if (wasSimple) await setEditingMode('easy');
     return false;
   }
   // Read after the save, not before: the file may be this very project's.
   const result = await window.lwclipper.openProject(filePath);
   if (!result || !result.ok) {
-    if (wasSimple) await setAdvancedEditing(false);
+    if (wasSimple) await setEditingMode('easy');
     setProjectError(result && result.error);
     return false;
   }
   // V3.6.1. Whether it opened, which the restore window needs to know.
   const opened = how === 'merge' ? await mergeProject(result) : await adoptProject(result);
-  if (!opened && wasSimple) await setAdvancedEditing(false);
+  if (!opened && wasSimple) await setEditingMode('easy');
   // V4.11.2. The switch is staying on, so now the window takes the screen.
   if (opened && wasSimple) window.lwclipper.maximizeWindow();
   return opened;

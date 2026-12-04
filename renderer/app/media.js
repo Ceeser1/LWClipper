@@ -171,7 +171,7 @@ async function handleMainDrop(filePath) {
   // timeline. So a file dropped up here becomes a track, which is what dropping
   // it on the app can usefully mean, rather than loading into a clip that
   // nothing in this mode is a view of. Which row it joins follows the file.
-  if (appSettings.advancedEditing) {
+  if (timelineDriving()) {
     addLayerFromMedia(result.data.isAudio ? 'audio' : 'video', result.data);
     return;
   }
@@ -464,7 +464,7 @@ function trimmable() {
 // one that was merely redrawn.
 let trimSpan = 0;
 // Which subject the slider was last ranged for, so re-applying the same mode
-// does not re-range it. applyAdvancedEditing runs on every settings change,
+// does not re-range it. applyEditingMode runs on every settings change,
 // language included, and re-ranging there would wipe a trim in progress.
 let trimSubjectAdvanced = null;
 
@@ -476,7 +476,7 @@ let trimSubjectAdvanced = null;
  * an out point and then nudging any clip would silently undo it.
  */
 function syncProjectTrim() {
-  if (!appSettings.advancedEditing) return;
+  if (!timelineDriving()) return;
   const total = timelineModel.totalDuration(layers);
   if (total === trimSpan) return;
   // Against the material rather than against the ceiling: "was the end sitting
@@ -513,7 +513,7 @@ function syncProjectTrim() {
  * be worth the confusion the first time it bit.
  */
 function applyTrimSubject() {
-  const advanced = !!appSettings.advancedEditing;
+  const advanced = timelineDriving();
   if (trimSubjectAdvanced === advanced) return;
   trimSubjectAdvanced = advanced;
   const total = advanced

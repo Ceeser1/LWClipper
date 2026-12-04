@@ -264,7 +264,8 @@ test('a sound is stretched with its pitch kept, in steps a half to two wide, bef
 
 test('Ctrl on a clip\'s edge changes its speed, and on a still it is the fine trim it was', () => {
   const drag = CLIPS.slice(CLIPS.indexOf('function bindClipDrag('), CLIPS.indexOf('// ---- V4.11. The speed of a clip, shown ----'));
-  assert.match(drag, /const stretchy = !!edge && !timelineModel\.isStill\(layer\);/);
+  // V5.7. And only in a mode that shows the speed (src/editingMode.js).
+  assert.match(drag, /const stretchy = !!edge && !timelineModel\.isStill\(layer\) && modeAllows\('speed'\);/);
   // V5.5.2. Unless Alt was held at the press, which is a slip or a roll.
   assert.match(drag, /const modeOf = \(ev\) => altMode\(ev\) \|\| \(stretchy && ev\.ctrlKey \? 'speed' : 'trim'\);/);
   assert.match(drag, /drag\.mode === 'speed'\s+\? timelineModel\.stretchGroup\(layers, layerId, edge, value\)\s+: timelineModel\.trimGroup\(layers, layerId, edge, value\)/);

@@ -191,7 +191,6 @@
   "Input Types": "Eingabeformate",
   "Italic": "Kursiv",
   "Language": "Sprache",
-  "Layer several video and audio tracks on a timeline instead of trimming one file": "Mehrere Video- und Audiospuren auf einer Zeitleiste übereinanderlegen statt eine Datei zu schneiden",
   "Layers": "Spuren",
   "Left": "Links",
   "Links": "Links",
@@ -289,7 +288,6 @@
   "Underline": "Unterstrichen",
   "Unsaved changes": "Nicht gespeicherte Änderungen",
   "Unsaved project": "Nicht gespeichertes Projekt",
-  "Use advanced Editing": "Erweiterte Bearbeitung verwenden",
   "Use Original": "Original verwenden",
   "Video": "Video",
   "Video Frame": "Videobild",
@@ -814,5 +812,15 @@
   "Play Loop": "Schleife abspielen",
   "Stop Loop": "Schleife anhalten",
   "Cut original": "Original schneiden",
-  "Copy from original": "Vom Original kopieren"
+  "Copy from original": "Vom Original kopieren",
+  "Editing mode": "Bearbeitungsmodus",
+  "Easy": "Einfach",
+  "Advanced": "Erweitert",
+  "Expert": "Experte",
+  "Easy trims one file. Advanced adds the timeline with tracks, cuts and keyframes for the crop and the Render Position. Expert adds everything else: VFX, masks, text and shapes, transitions and more.": "Einfach schneidet eine Datei. Erweitert bringt die Zeitleiste mit Spuren, Schnitten und Keyframes für den Zuschnitt und die Videoposition. Experte bringt alles Weitere: VFX, Masken, Text und Formen, Übergänge und mehr.",
+  "Easy mode": "Einfacher Modus",
+  "Advanced mode": "Erweiterter Modus",
+  "Expert mode": "Expertenmodus",
+  "Drag right to fade this layer in.": "Nach rechts ziehen, um diese Ebene einzublenden.",
+  "Drag left to fade this layer out.": "Nach links ziehen, um diese Ebene auszublenden."
 }

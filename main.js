@@ -265,7 +265,9 @@ function createWindow() {
   // of the screen's work area and still a window, where F11's fullscreen takes
   // the title bar and the taskbar as well. On the screen openingSpot put the
   // window on. Simple editing still opens the way it was left.
-  else if (settings.get('advancedEditing')) mainWindow.maximize();
+  // V5.7. Advanced editing then is the two modes with a timeline now,
+  // Advanced and Expert; simple editing is Easy.
+  else if (settings.get('editingMode') !== 'easy') mainWindow.maximize();
 
   // Step 21c-2. The split is shared differently when the window is maximized,
   // and only the main process knows that it is. Both events fire after the

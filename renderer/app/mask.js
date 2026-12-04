@@ -750,7 +750,7 @@ maskBoxEl.addEventListener('pointerdown', (evt) => {
  */
 function openMask(layerId, at) {
   const layer = timelineModel.layerById(layers, layerId);
-  if (!layer || layer.kind === 'gen' || layer.type !== 'video' || busy) return;
+  if (!layer || layer.kind === 'gen' || layer.type !== 'video' || busy || !modeAllows('masks')) return;
   if (!cropWindowOn(layerId) && !timelineModel.covers(layer, compositeAt)) {
     const fps = projectFrame().fps || 30;
     const want = Number.isFinite(at) ? at : layer.start;

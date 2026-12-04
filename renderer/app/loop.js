@@ -317,7 +317,7 @@ function loopCanSearch() {
  */
 function openLoop(layerId) {
   const layer = timelineModel.layerById(layers, layerId);
-  if (!timelineModel.loopable(layer) || busy || !timelineDriving()) return;
+  if (!timelineModel.loopable(layer) || busy || !timelineDriving() || !modeAllows('loopEditor')) return;
   if (!loopModal.hidden) {
     if (loopOpenOn(layerId)) {
       focusPopOut(loopModal);

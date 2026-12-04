@@ -441,11 +441,17 @@
       </div>
       <p class="setting-note">Auto pre-select best quality to file-size ratio</p>
 
+      <!-- V5.7. Three modes in place of the tick box "Use advanced Editing":
+           what each one shows is the table in src/editingMode.js. -->
       <div class="setting-row setting-row--group">
-        <span class="setting-row__label">Use advanced Editing</span>
-        <input id="advancedEditingToggle" class="setting-row__control" type="checkbox" />
+        <label class="setting-row__label" for="editingModeSelect">Editing mode</label>
+        <select id="editingModeSelect" class="setting-row__control">
+          <option value="easy">Easy</option>
+          <option value="advanced">Advanced</option>
+          <option value="expert">Expert</option>
+        </select>
       </div>
-      <p class="setting-note">Layer several video and audio tracks on a timeline instead of trimming one file</p>
+      <p class="setting-note">Easy trims one file. Advanced adds the timeline with tracks, cuts and keyframes for the crop and the Render Position. Expert adds everything else: VFX, masks, text and shapes, transitions and more.</p>
 
       <div class="setting-row setting-row--group">
         <span class="setting-row__label">Cache</span>
@@ -1769,6 +1775,7 @@
        process has to arrive as a plain script. timeline.js is the same file
        main requires, which is the point: one layer model, not two that have to
        be kept agreeing. -->
+  <script src="../src/editingMode.js"></script>
   <script src="../src/timeline.js"></script>
   <script src="../src/textLayout.js"></script>
   <script src="../src/textRuns.js"></script>

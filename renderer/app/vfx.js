@@ -596,7 +596,7 @@ function vfxWindowConflict() {
  */
 function openVfx(layerId, at) {
   const layer = timelineModel.layerById(layers, layerId);
-  if (!layer || layer.kind === 'gen' || layer.type !== 'video' || busy) return;
+  if (!layer || layer.kind === 'gen' || layer.type !== 'video' || busy || !modeAllows('vfx')) return;
   if (!vfxModal.hidden) {
     if (vfxLayerId === layerId) {
       focusPopOut(vfxModal);

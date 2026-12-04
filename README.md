@@ -4,17 +4,27 @@ A lightweight clipper for local video and audio files and for links, built on
 Electron. Paste a link or open a file, trim it, crop it, replace or adjust its
 audio, and save it as MP4, WebM, MOV, MP3, WAV, OGG, AAC or FLAC.
 
-It opens in advanced editing, with the window maximized: a small multi-track
-editor, several video and audio layers on one timeline, each trimmed, moved,
-cropped and mixed on its own, composited into one file. A project is saved as a
-`.lwc` file, which holds the arrangement and references the media rather than
-copying it. Every three minutes the open project is also auto-saved, the last
-five copies kept in `%LOCALAPPDATA%\LWClipper\data\autosave`, and after a crash
-the next start offers to restore it.
+It has three editing modes, chosen under **Editing mode** in the settings and
+in the **Settings** menu:
 
-Switch off **Use advanced Editing** in the settings and the same window is the
-simple one-clip trimmer instead. The app opens in whichever of the two it was
-left in.
+- **Easy** is the one-clip trimmer described above.
+- **Advanced** is a small multi-track editor: several video and audio layers
+  on one timeline, each trimmed, cut, moved, cropped and mixed on its own,
+  with keyframes for the crop and the position, composited into one file.
+- **Expert** adds every other tool: VFX, masks, text and shapes, transitions
+  and fade curves, speed, slip, slide and roll, Join, Freeze frame, the Loop
+  Editor, Lock and Solo, markers, Key Binds.
+
+A mode hides tools, never work: a project made in Expert plays and exports the
+same in Advanced. The app opens in Expert, with the window maximized, and after
+that in the mode it was left in. What each mode shows is one table,
+`src/editingMode.js`.
+
+A project is saved as a `.lwc` file, which holds the arrangement and references
+the media rather than copying it. Every three minutes the open project is also
+auto-saved, the last five copies kept in
+`%LOCALAPPDATA%\LWClipper\data\autosave`, and after a crash the next start
+offers to restore it.
 
 Windows only. The interface is in English and German.
 

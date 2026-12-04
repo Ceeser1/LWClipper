@@ -189,7 +189,8 @@ function compositing() {
  * the playhead, the space bar and the mix all follow this.
  */
 function timelineDriving() {
-  return !!appSettings.advancedEditing;
+  // V5.7. Advanced and Expert both: the two modes with a timeline.
+  return modeAllows('timeline');
 }
 
 function projectFrame() {
@@ -2668,7 +2669,7 @@ function applyCompositeMode() {
  * re-seeking every decoder on every pointer move.
  */
 function syncComposite() {
-  if (!appSettings.advancedEditing) return;
+  if (!timelineDriving()) return;
   syncDecoders();
   syncPlayers();
   compositeAt = Math.min(compositeAt, compositeTotal());

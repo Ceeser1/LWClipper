@@ -184,20 +184,33 @@ function placeFitRect(layer) {
 // Mask, then Render Position, then Video Frame again.
 const CROP_TABS = ['frame', 'mask', 'place'];
 
+/**
+ * V5.7. The views the window has in the mode the app is in: the crop alone in
+ * simple editing, and no Layer Mask where masks are not shown
+ * (src/editingMode.js).
+ */
+function cropViews() {
+  if (!timelineDriving()) return ['frame'];
+  return modeAllows('masks') ? CROP_TABS : CROP_TABS.filter((tab) => tab !== 'mask');
+}
+
 /** The menu with `cropTab` in the middle and its neighbours either side. */
 function placeCropCycle() {
-  const i = CROP_TABS.indexOf(cropTab);
-  const prev = CROP_TABS[(i + CROP_TABS.length - 1) % CROP_TABS.length];
+  const views = cropViews();
+  const i = views.indexOf(cropTab);
+  const prev = views[(i + views.length - 1) % views.length];
   for (const b of cropTabs.querySelectorAll('.crop-cycle__item')) {
     const tab = b.dataset.tab;
+    b.hidden = !views.includes(tab);
     b.style.order = tab === cropTab ? '2' : tab === prev ? '1' : '3';
     b.classList.toggle('crop-cycle__item--current', tab === cropTab);
   }
 }
 
 function stepCropTab(by) {
-  const i = CROP_TABS.indexOf(cropTab);
-  showCropTab(CROP_TABS[(i + by + CROP_TABS.length) % CROP_TABS.length]);
+  const views = cropViews();
+  const i = views.indexOf(cropTab);
+  showCropTab(views[(i + by + views.length) % views.length]);
 }
 
 /**
@@ -280,7 +293,7 @@ function measureCropStage() {
   } else {
     // Out in its own window: the most crowded view's controls, popupStageRoom's
     // sum for each view, for the height the window is fitted to.
-    const views = timelineDriving() ? CROP_TABS : ['frame'];
+    const views = cropViews();
     // V3.7.1. A star's Points and Inner Radius are the most fields a kind
     // has, a third row under Color or Gradient, Invert and Soft Edge, so
     // they are what is counted whatever the kind.
@@ -315,9 +328,8 @@ function measureCropStage() {
 }
 
 function showCropTab(which) {
-  cropTab = CROP_TABS.includes(which) ? which : 'frame';
   // Simple editing has only the crop, and no menu to choose another with.
-  if (!timelineDriving()) cropTab = 'frame';
+  cropTab = cropViews().includes(which) ? which : 'frame';
   const place = cropTab === 'place';
   const mask = cropTab === 'mask';
   const frame = cropTab === 'frame';

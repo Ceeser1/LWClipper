@@ -191,7 +191,6 @@
   "Input Types": "Input Types",
   "Italic": "Italic",
   "Language": "Language",
-  "Layer several video and audio tracks on a timeline instead of trimming one file": "Layer several video and audio tracks on a timeline instead of trimming one file",
   "Layers": "Layers",
   "Left": "Left",
   "Links": "Links",
@@ -289,7 +288,6 @@
   "Underline": "Underline",
   "Unsaved changes": "Unsaved changes",
   "Unsaved project": "Unsaved project",
-  "Use advanced Editing": "Use advanced Editing",
   "Use Original": "Use Original",
   "Video": "Video",
   "Video Frame": "Video Frame",
@@ -814,5 +812,15 @@
   "Play Loop": "Play Loop",
   "Stop Loop": "Stop Loop",
   "Cut original": "Cut original",
-  "Copy from original": "Copy from original"
+  "Copy from original": "Copy from original",
+  "Editing mode": "Editing mode",
+  "Easy": "Easy",
+  "Advanced": "Advanced",
+  "Expert": "Expert",
+  "Easy trims one file. Advanced adds the timeline with tracks, cuts and keyframes for the crop and the Render Position. Expert adds everything else: VFX, masks, text and shapes, transitions and more.": "Easy trims one file. Advanced adds the timeline with tracks, cuts and keyframes for the crop and the Render Position. Expert adds everything else: VFX, masks, text and shapes, transitions and more.",
+  "Easy mode": "Easy mode",
+  "Advanced mode": "Advanced mode",
+  "Expert mode": "Expert mode",
+  "Drag right to fade this layer in.": "Drag right to fade this layer in.",
+  "Drag left to fade this layer out.": "Drag left to fade this layer out."
 }

@@ -21,6 +21,9 @@
 //   guard    which focused controls keep the key for themselves
 //   simple   also runs in simple editing (only some keys; the bar is advanced
 //            editing's)
+//   feature  V5.7, the tool it belongs to (src/editingMode.js FIRST_IN): in a
+//            mode that does not show the tool the entry is left out of its
+//            menu and its key does nothing
 //   repeat   held down, it runs again with the key repeat
 //   take     the key is taken from the page even when the action cannot run
 //   stop     the press is stopped as well as prevented, for the preview's own
@@ -133,7 +136,7 @@ const ACTIONS = [
   },
   {
     // V5.5. The frame at the playhead held as a still, the rest moved along (editing.js).
-    id: 'edit.freeze', menu: 'edit', label: () => t('Freeze frame'), keys: ['Shift+F'], guard: 'letters',
+    id: 'edit.freeze', menu: 'edit', label: () => t('Freeze frame'), keys: ['Shift+F'], guard: 'letters', feature: 'freeze',
     enabled: () => !busy && canFreezeAt(selectedLayerId && timelineModel.layerById(layers, selectedLayerId), compositeAt),
     run: () => { freezeFrameAtPlayhead(); closeClipMenu(); },
   },
@@ -148,7 +151,7 @@ const ACTIONS = [
   },
   {
     // V4.3. Two or more chosen; joinSelected says why when they cannot join.
-    id: 'edit.join', menu: 'edit', label: () => t('Join selected tracks'), keys: ['J'], guard: 'letters',
+    id: 'edit.join', menu: 'edit', label: () => t('Join selected tracks'), keys: ['J'], guard: 'letters', feature: 'join',
     enabled: () => !busy && joinTryable(), run: () => joinSelected(),
   },
   {
@@ -172,15 +175,15 @@ const ACTIONS = [
   },
   {
     // V5.5.2. How fast the preview plays (compositor.js PLAY_RATES).
-    id: 'play.faster', menu: 'playback', label: () => t('Faster playback'), keys: ['Ctrl+Up'], guard: 'arrows', stop: true,
+    id: 'play.faster', menu: 'playback', label: () => t('Faster playback'), keys: ['Ctrl+Up'], guard: 'arrows', stop: true, feature: 'playRate',
     enabled: () => timelineDriving() && playRate < PLAY_RATES[PLAY_RATES.length - 1], run: () => stepPlayRate(1),
   },
   {
-    id: 'play.slower', menu: 'playback', label: () => t('Slower playback'), keys: ['Ctrl+Down'], guard: 'arrows', stop: true,
+    id: 'play.slower', menu: 'playback', label: () => t('Slower playback'), keys: ['Ctrl+Down'], guard: 'arrows', stop: true, feature: 'playRate',
     enabled: () => timelineDriving() && playRate > PLAY_RATES[0], run: () => stepPlayRate(-1),
   },
   {
-    id: 'play.normal', menu: 'playback', label: () => t('Normal playback speed'), keys: [],
+    id: 'play.normal', menu: 'playback', label: () => t('Normal playback speed'), keys: [], feature: 'playRate',
     checked: () => playRate === 1,
     enabled: () => timelineDriving(), run: () => stepPlayRate(0),
   },
@@ -209,7 +212,7 @@ const ACTIONS = [
   { divider: 'playback' },
   {
     // V5.5. A marker at the playhead; on a marker's own frame it takes it away (markers.js).
-    id: 'play.marker', menu: 'playback', label: () => t('Add or remove marker'), keys: ['M'], guard: 'letters',
+    id: 'play.marker', menu: 'playback', label: () => t('Add or remove marker'), keys: ['M'], guard: 'letters', feature: 'markers',
     enabled: () => timelineDriving() && !busy && layers.length > 0, run: () => { toggleMarkerAtPlayhead(); },
   },
   {
@@ -266,7 +269,7 @@ const ACTIONS = [
   },
   {
     // V4.2. The keys of every entry above, changeable (keybinds.js).
-    id: 'settings.keys', menu: 'settings', label: () => t('Key Binds'), keys: [],
+    id: 'settings.keys', menu: 'settings', label: () => t('Key Binds'), keys: [], feature: 'keyBinds',
     enabled: () => true, run: () => openKeyBinds(),
   },
   {
@@ -279,6 +282,25 @@ const ACTIONS = [
     // went wrong and somebody asks what it said.
     id: 'settings.logs', menu: 'settings', label: () => t('Open log folder'), keys: [],
     enabled: () => true, run: () => { window.lwclipper.openLogFolder(); },
+  },
+  { divider: 'settings' },
+  {
+    // V5.7. The three editing modes, the one the window is in ticked. The
+    // same switch as Editing mode in Preferences, which is the only one Easy
+    // has, having no menu bar.
+    id: 'settings.modeEasy', menu: 'settings', label: () => t('Easy mode'), keys: [],
+    checked: () => appSettings.editingMode === 'easy',
+    enabled: () => true, run: () => { setEditingMode('easy'); },
+  },
+  {
+    id: 'settings.modeAdvanced', menu: 'settings', label: () => t('Advanced mode'), keys: [],
+    checked: () => appSettings.editingMode === 'advanced',
+    enabled: () => true, run: () => { setEditingMode('advanced'); },
+  },
+  {
+    id: 'settings.modeExpert', menu: 'settings', label: () => t('Expert mode'), keys: [],
+    checked: () => appSettings.editingMode === 'expert',
+    enabled: () => true, run: () => { setEditingMode('expert'); },
   },
   { divider: 'settings' },
   {
@@ -372,6 +394,8 @@ document.addEventListener('keydown', (evt) => {
   // would in its window, where the main window's shortcuts never hear them.
   if (evt.target && evt.target.closest && evt.target.closest('.dock-host')) return;
   if (!action.simple && !timelineDriving()) return;
+  // V5.7. A tool the mode does not show has no key either.
+  if (action.feature && !modeAllows(action.feature)) return;
   if (keyBlocked(action.guard, document.activeElement)) return;
   if (!action.enabled()) {
     if (action.take) evt.preventDefault();
@@ -591,6 +615,9 @@ function openMenu(head) {
       continue;
     }
     if (action.menu !== head.dataset.menu) continue;
+    // V5.7. Left out, not greyed: a mode that shows a tool it does not have
+    // is no simpler than the one that has it.
+    if (action.feature && !modeAllows(action.feature)) continue;
     const item = document.createElement('button');
     item.className = 'clip-menu__item menu-drop__item';
     item.setAttribute('role', action.checked ? 'menuitemcheckbox' : 'menuitem');

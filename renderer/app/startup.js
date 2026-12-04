@@ -254,28 +254,38 @@ bestCompressionToggle.addEventListener('change', async () => {
 });
 
 /**
- * Throw the advanced editing switch, from the tick box or from anything else.
+ * Put the window in one of the three editing modes ('easy', 'advanced',
+ * 'expert'), from the list in the settings, the Settings menu or anything
+ * else.
  *
  * Pulled out of the listener because opening a project is the other thing that
- * needs it: the box has to follow, not only the setting, or the settings panel
- * shows the opposite of what the window is doing.
+ * needs it: the list has to follow, not only the setting, or the settings panel
+ * shows another mode than the window is in.
  *
- * V4.11.2. Switching it on maximizes the window on the screen it is on: "if
- * advanced-editing mode gets toggled on, switch the window to
+ * V4.11.2. Switching advanced editing on maximizes the window on the screen it
+ * is on: "if advanced-editing mode gets toggled on, switch the window to
  * windowed-fullscreen on the current screen". `maximize: false` is for a
  * caller that may yet switch it back, which is opening a project: it does the
  * maximizing itself once the project is really open. Switching it off leaves
  * the window as it is.
+ *
+ * V5.7. That is leaving Easy now, for either of the two modes with a
+ * timeline. Between Advanced and Expert the window is already as it should
+ * be and is left alone.
  */
-async function setAdvancedEditing(on, { maximize = true } = {}) {
-  appSettings = (await window.lwclipper.setSettings({ advancedEditing: on })).settings;
-  advancedEditingToggle.checked = !!appSettings.advancedEditing;
-  applyAdvancedEditing();
-  if (maximize && appSettings.advancedEditing) window.lwclipper.maximizeWindow();
+async function setEditingMode(mode, { maximize = true } = {}) {
+  const hadTimeline = timelineDriving();
+  appSettings = (await window.lwclipper.setSettings({ editingMode: mode })).settings;
+  editingModeSelect.value = appSettings.editingMode;
+  // The rows carry the tools a mode shows or leaves out: Lock and Solo, the
+  // VFX button, the hints on a clip's edges.
+  renderLayerRows();
+  applyEditingMode();
+  if (maximize && !hadTimeline && timelineDriving()) window.lwclipper.maximizeWindow();
 }
 
-advancedEditingToggle.addEventListener('change', () => {
-  setAdvancedEditing(advancedEditingToggle.checked);
+editingModeSelect.addEventListener('change', () => {
+  setEditingMode(editingModeSelect.value);
 });
 
 changeCacheBtn.addEventListener('click', async () => {

@@ -130,7 +130,7 @@ function genWords(gen) {
  */
 function openGenSettings(id, first) {
   const layer = timelineModel.layerById(layers, id);
-  if (!layer || layer.kind !== 'gen') return;
+  if (!layer || layer.kind !== 'gen' || !modeAllows('genMedia')) return;
   // V3.6.2. Its window open on this layer and on the same keyframe is brought
   // forward. V3.8.2: the same kind of window open on another layer asks
   // first, as the crop windows do, and so does Crop Render Frame; the other
@@ -230,13 +230,15 @@ function openClipMenu(evt, track) {
     });
     menu.appendChild(b);
   };
-  addMediaEntry(menu, type === 'video', at);
+  // V5.7. The menu holds what the mode shows (src/editingMode.js): an entry of
+  // a tool it does not have is left out.
+  if (modeAllows('genMedia')) addMediaEntry(menu, type === 'video', at);
   // V3.5. A generated clip's settings, the ones its cogwheel opens. Only on
   // one, since nothing else has them.
-  if (layer && layer.kind === 'gen') item(t('Edit Media'), true, () => openGenSettings(layer.id, false));
+  if (layer && layer.kind === 'gen' && modeAllows('genMedia')) item(t('Edit Media'), true, () => openGenSettings(layer.id, false));
   // V3.6. A video or an image track's mask: "Add Mask", and once it has one
   // "Edit Mask" with "Remove Mask" below it.
-  if (layer && layer.kind !== 'gen' && layer.type === 'video') {
+  if (layer && layer.kind !== 'gen' && layer.type === 'video' && modeAllows('masks')) {
     if (!layer.mask) {
       item(t('Add Mask'), true, () => openMask(layer.id, at));
     } else {
@@ -248,7 +250,7 @@ function openClipMenu(evt, track) {
   // instead show Add/Edit VFX". On the tracks a mask can be on, a picture of
   // a file: Add VFX on one with none and Edit VFX on one with some, either
   // opening the VFX window, where they are also taken off again.
-  if (layer && layer.kind !== 'gen' && layer.type === 'video') {
+  if (layer && layer.kind !== 'gen' && layer.type === 'video' && modeAllows('vfx')) {
     // Two calls, so check-locales sees both literals.
     if (timelineModel.vfxList(layer).length) item(t('Edit VFX'), true, () => openVfx(layer.id, at));
     else item(t('Add VFX'), true, () => openVfx(layer.id, at));
@@ -260,13 +262,16 @@ function openClipMenu(evt, track) {
   }
   // V3.3. Keyframes, on a clip that can have them and within it. On anything
   // else they are there and greyed, so the menu keeps its shape.
-  const keyable = !!layer && timelineModel.keyframable(layer) && timelineModel.covers(layer, at);
+  // V5.7. A text's, a shape's or a bar's keyframes are edited in its settings,
+  // so where those are not shown one can be deleted but not added or edited.
+  const editable = !!layer && (layer.kind !== 'gen' || modeAllows('genMedia'));
+  const keyable = editable && timelineModel.keyframable(layer) && timelineModel.covers(layer, at);
   item(t('Add Keyframe'), keyable, () => addKeyframeAt(layer.id, at - layer.start));
   item(t('Delete Keyframe'), !!layer && !!keyEl, () => deleteKeyframe(layer.id, keyEl.dataset.keyId));
-  item(t('Edit Keyframe'), !!layer && !!keyEl, () => editKeyframe(layer.id, keyEl.dataset.keyId));
+  item(t('Edit Keyframe'), editable && !!keyEl, () => editKeyframe(layer.id, keyEl.dataset.keyId));
   // V5.5.2. How the move comes into the keyframe and leaves it, ticked when
   // it eases. On a keyframe only, so they are there only when one was clicked.
-  if (layer && keyEl) {
+  if (layer && keyEl && modeAllows('ease')) {
     const k = timelineModel.keyframesFor(layer).find((o) => o.id === keyEl.dataset.keyId);
     if (k) {
       item((k.easeIn ? '✓ ' : '') + t('Ease in'), !busy, () => toggleKeyframeEase(layer.id, k.id, 'easeIn'));
@@ -276,17 +281,19 @@ function openClipMenu(evt, track) {
   item(t('Split here'), !!layer && timelineModel.canSplitAt(layer, at),
     () => splitSelected(at));
   // V4.3. Join the chosen clips; on a joined one, take it apart again.
-  item(t('Join selected tracks'), !busy && joinTryable(), () => joinSelected());
-  if (layer && layer.joinId) item(t('Un-join tracks'), !busy, () => unjoinLayer(layer.id));
+  if (modeAllows('join')) {
+    item(t('Join selected tracks'), !busy && joinTryable(), () => joinSelected());
+    if (layer && layer.joinId) item(t('Un-join tracks'), !busy, () => unjoinLayer(layer.id));
+  }
   // V5.5. The frame under the playhead held as a still. At the playhead and
   // not where the menu opened: the frame that can be frozen is the one the
   // preview is showing.
-  if (layer && layer.type === 'video' && layer.kind === 'media') {
+  if (layer && layer.type === 'video' && layer.kind === 'media' && modeAllows('freeze')) {
     item(t('Freeze frame'), canFreezeAt(layer, compositeAt), () => freezeFrameAtPlayhead());
   }
   // V5.6. The Loop Editor, on a video file's track. There and greyed on a
   // piece of a join, which is cut and copied as one clip with the others.
-  if (layer && layer.type === 'video' && layer.kind === 'media') {
+  if (layer && layer.type === 'video' && layer.kind === 'media' && modeAllows('loopEditor')) {
     item(t('Loop...'), timelineModel.loopable(layer), () => openLoop(layer.id));
   }
   item(t('Copy'), !!layer, () => copySelected());

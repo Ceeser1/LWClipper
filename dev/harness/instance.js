@@ -23,7 +23,7 @@ function writeProfile() {
   // Written from node: a settings file with a byte order mark reads as
   // defaults, which would point the instance at the real download cache.
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({
-    language: 'en', advancedEditing: true, cacheDir: path.join(W, 'cache'),
+    language: 'en', editingMode: 'expert', cacheDir: path.join(W, 'cache'),
   }));
 }
 

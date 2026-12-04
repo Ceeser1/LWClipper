@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { app } = require('electron');
+const editingMode = require('./editingMode');
 
 // Everything the user can change that has to outlive a run. Kept deliberately
 // small: a portable app that leaves a large state file behind is the thing the
@@ -18,16 +19,18 @@ const DEFAULTS = {
   // Turn compression on at the quality-to-size sweet spot whenever a format is
   // chosen, rather than leaving it off.
   bestCompression: false,
-  // Swaps the Trim frame for the layer timeline.
+  // V5.7. Which of the three editing modes the window is in: 'easy' (the
+  // one-clip trimmer), 'advanced' (the timeline, cuts and keyframes) or
+  // 'expert' (every tool). src/editingMode.js says what each one shows.
   //
-  // On, so a fresh profile opens in advanced editing, and with that maximized
-  // (createWindow in main.js). It was on while the timeline was being built
-  // and meant to go back to false before release. The user settled it the
-  // other way on 2026-11-15: "the v4.11.3 standalone and installer both should
-  // open in Advanced editing mode in windowed-fullscreen from now on". Both
-  // builds are this one app, so the default is all there is to it. A default
-  // only: a profile left in simple editing still opens in simple editing.
-  advancedEditing: true,
+  // Until V5.7 this was the tick box `advancedEditing`, on by default since
+  // the user's word of 2026-11-15: "the v4.11.3 standalone and installer both
+  // should open in Advanced editing mode in windowed-fullscreen from now on".
+  // Advanced editing then was every tool there is, which is Expert now, so a
+  // fresh profile still opens with all of it, and maximized (createWindow in
+  // main.js). A default only: the app opens in the mode it was left in. A
+  // settings file from before is read over in all() below.
+  editingMode: 'expert',
   // V3.3. Where each popped out editor window was last closed, by its name:
   // { x, y, width, height }. null until one has been.
   popoutBounds: null,
@@ -85,6 +88,14 @@ function all() {
       if (raw[key] !== undefined && raw[key] !== null) current[key] = raw[key];
       else if (key in raw) current[key] = raw[key];
     }
+    // V5.7. A file from before the three modes has the tick box and no mode.
+    // Ticked becomes Expert and unticked Easy (editingMode.fromLegacy); the
+    // old key is dropped with the next write, as every unknown key is.
+    if (!editingMode.MODES.includes(raw.editingMode)) {
+      current.editingMode = typeof raw.advancedEditing === 'boolean'
+        ? editingMode.fromLegacy(raw.advancedEditing)
+        : DEFAULTS.editingMode;
+    }
   } catch {
     // No file yet, or it is not readable JSON. The defaults stand, and the next
     // write replaces whatever was there.
@@ -105,6 +116,8 @@ function set(patch) {
   for (const key of Object.keys(DEFAULTS)) {
     if (key in patch) next[key] = patch[key];
   }
+  // Only ever one of the three, whatever was handed in.
+  next.editingMode = editingMode.normalize(next.editingMode, all().editingMode);
   current = next;
   try {
     fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });

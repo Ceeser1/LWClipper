@@ -224,15 +224,24 @@ const languageFlag = el('languageFlag');
 const cacheSummary = el('cacheSummary');
 const changeCacheBtn = el('changeCacheBtn');
 const bestCompressionToggle = el('bestCompressionToggle');
-const advancedEditingToggle = el('advancedEditingToggle');
+const editingModeSelect = el('editingModeSelect');
 const openAppFilesBtn = el('openAppFilesBtn');
 const deleteAppFilesBtn = el('deleteAppFilesBtn');
 
 // ---- settings ----
 
 let appSettings = {
-  language: 'en', cacheDir: null, bestCompression: false, advancedEditing: false,
+  language: 'en', cacheDir: null, bestCompression: false, editingMode: 'easy',
 };
+
+/**
+ * V5.7. Whether the mode the window is in shows the tool `feature`, by the
+ * one table that says so (src/editingMode.js FIRST_IN). The menus, the right
+ * click, the buttons on a clip and the drags all ask this.
+ */
+function modeAllows(feature) {
+  return editingMode.allows(appSettings.editingMode, feature);
+}
 
 // The picture shown beside the language dropdown, per language code.
 const LANGUAGE_FLAGS = { en: 'english', de: 'german' };
@@ -271,9 +280,17 @@ function applyBestCompression() {
  * One class on the body, which the stylesheet reads to decide which of the two
  * editing frames is in the flow. Kept as the only thing the switch does, so
  * that with it off there is nothing left for the window to be different about.
+ *
+ * V5.7. Three modes now. The class still says only whether there is a
+ * timeline, which Advanced and Expert both have; what Expert shows on top is
+ * asked tool by tool (modeAllows), by whatever draws the tool.
  */
-function applyAdvancedEditing() {
-  document.body.classList.toggle('advanced', !!appSettings.advancedEditing);
+function applyEditingMode() {
+  document.body.classList.toggle('advanced', timelineDriving());
+  document.body.dataset.mode = appSettings.editingMode;
+  // A preview left playing faster or slower plays at x1 again in a mode that
+  // has nothing to set it back with.
+  if (!modeAllows('playRate')) setPlayRate(1);
   // V4.4.1. The readout moves between the menu bar and the preview row.
   if (typeof placeMenuResolution === 'function') placeMenuResolution();
   // The trim means a different thing on each side of this switch.
@@ -334,10 +351,10 @@ function applySettingsPayload(payload) {
   languageFlag.hidden = !flag;
   if (flag) languageFlag.src = '../images/' + flag + '.png';
   bestCompressionToggle.checked = !!appSettings.bestCompression;
-  advancedEditingToggle.checked = !!appSettings.advancedEditing;
+  editingModeSelect.value = appSettings.editingMode;
   // The rows carry text written by script, so translateDom cannot reach them.
   renderLayerRows();
-  applyAdvancedEditing();
+  applyEditingMode();
   translateDom(document.body, wasShowing);
   if (typeof translatePopped === 'function') translatePopped(wasShowing);
   // V4.2. The keys bound in Key Binds.
@@ -1066,7 +1083,7 @@ async function adoptLocalMedia(data) {
   // the Open File button, a drop on the frame and a drop on the audio frame
   // with nothing loaded all arrive through this.
   if (data && data.isImage) {
-    if (!timelineDriving()) await setAdvancedEditing(true);
+    if (!timelineDriving()) await setEditingMode('advanced');
     addLayerFromMedia('video', data);
     return;
   }

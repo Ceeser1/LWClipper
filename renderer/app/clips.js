@@ -479,14 +479,18 @@ function buildLaneRow(type, lane, members) {
       : t('Solo: only this row of its kind is seen or heard, in the preview and in the file'),
     () => setRowFlag(type, lane, 'solo', !soloed));
   solo.setAttribute('aria-pressed', String(soloed));
-  controls.appendChild(solo);
+  // V5.7. In a mode without Lock and Solo (src/editingMode.js) a toggle is
+  // there only while it is on, so a row locked or soloed in Expert can still
+  // be let go; setRowFlag switches nothing on there.
+  const rowTools = modeAllows('lockSolo');
+  if (rowTools || soloed) controls.appendChild(solo);
   const lock = makeButton('layer-btn layer-toggle layer-toggle--lock', '',
     locked ? t('Locked: nothing on this row can be chosen or changed. Click to unlock.')
       : t('Lock the row: nothing on it can be chosen, moved or changed'),
     () => setRowFlag(type, lane, 'locked', !locked));
   lock.appendChild(lockIcon(locked));
   lock.setAttribute('aria-pressed', String(locked));
-  controls.appendChild(lock);
+  if (rowTools || locked) controls.appendChild(lock);
 
   // Per-row volume, which is what replaces the single global slider.
   // V5.5.2. On a line of its own under Enabled, Solo and Lock, where it has
@@ -557,6 +561,7 @@ function buildLaneRow(type, lane, members) {
  */
 function setRowFlag(type, lane, flag, on) {
   if (busy || !timelineDriving()) return;
+  if (on && !modeAllows('lockSolo')) return;
   setLayers(timelineModel.setLane(layers, type, lane, { [flag]: !!on }));
   if (flag === 'locked' && on) {
     const off = new Set(layers.filter((l) => l.type === type && l.lane === lane).map((l) => l.id));
@@ -755,7 +760,8 @@ function buildLayerClip(track, layer) {
     handle.className = 'layer-clip__edge layer-clip__edge--' + side;
     handle.dataset.edge = side;
     // Two calls rather than one with a choice inside t(, for the checker.
-    handle.title = timelineModel.isStill(layer)
+    // V5.7. Nor does it name the speed where Ctrl is not the speed.
+    handle.title = timelineModel.isStill(layer) || !modeAllows('speed')
       ? t('Drag to trim this edge')
       : t('Drag to trim this edge, hold Ctrl to change the speed instead');
     clip.appendChild(handle);
@@ -796,7 +802,8 @@ function buildLayerClip(track, layer) {
     icon.src = '../images/settings.png';
     icon.alt = '';
     cog.appendChild(icon);
-    marks.appendChild(cog);
+    // V5.7. Only where texts, shapes and bars are edited.
+    if (modeAllows('genMedia')) marks.appendChild(cog);
   } else if (layer.type === 'video') {
     // V5.0. The user: "Let each track have the effects.png left of its
     // settings.png. If VFX are applied, let it be green instead of white
@@ -812,7 +819,8 @@ function buildLayerClip(track, layer) {
     spark.alt = '';
     vfx.appendChild(spark);
     vfx.classList.toggle('clip-mark--on', timelineModel.vfxList(layer).length > 0);
-    marks.appendChild(vfx);
+    // V5.7. Only where there are VFX to open.
+    if (modeAllows('vfx')) marks.appendChild(vfx);
     // Video only: there is nothing to crop out of a waveform.
     // V3.6.2. The user: the crop button becomes "a cogwheel with hover text
     // Crop and Mask", opening the one window that has both.
@@ -857,9 +865,17 @@ function buildLayerClip(track, layer) {
     // Two calls rather than one with a ternary inside t(, for the reason
     // spelled out over setProjectError: the checker sees a literal after t(
     // and nothing else.
-    dot.title = which === 'in'
-      ? t('Drag right to fade this layer in. Right click for the curve.')
-      : t('Drag left to fade this layer out. Right click for the curve.');
+    // V5.7. Four calls for the same reason: without the curves and the
+    // transitions the right click has nothing to open (openFadeMenu).
+    if (modeAllows('fadeCurves') || (layer.type === 'video' && modeAllows('transitions'))) {
+      dot.title = which === 'in'
+        ? t('Drag right to fade this layer in. Right click for the curve.')
+        : t('Drag left to fade this layer out. Right click for the curve.');
+    } else {
+      dot.title = which === 'in'
+        ? t('Drag right to fade this layer in.')
+        : t('Drag left to fade this layer out.');
+    }
     clip.appendChild(dot);
     // From nothing: a press on the handle starts the fade at zero and grows it
     // with the pointer, which is the gesture as described.
@@ -881,7 +897,7 @@ function buildLayerClip(track, layer) {
     // center of the fade-in/out or overlap so the transition window can be
     // opened again by clicking it". Shown and placed by placeFadeGrips; a
     // press on it is its own and not the clip's, like the other marks.
-    if (layer.type === 'video') {
+    if (layer.type === 'video' && modeAllows('transitions')) {
       const mark = document.createElement('button');
       mark.className = 'clip-transition-mark';
       mark.dataset.transition = which;
@@ -1174,7 +1190,9 @@ function bindClipDrag(clip, layerId) {
     // V5.5.2. Alt held at the press: on the clip a slip (and with Ctrl a
     // slide), on an edge where another clip meets it a roll of that cut. An
     // edge that meets nothing is trimmed as ever. Read once, at the press.
-    const altEdit = evt.altKey;
+    // V5.7. Only where slip, slide and roll are shown; elsewhere Alt is
+    // nothing and the press is the plain move or trim.
+    const altEdit = evt.altKey && modeAllows('slipSlideRoll');
     const rollWith = altEdit && edge ? timelineModel.cutNeighbour(layers, layerId, edge) : null;
     const altMode = (ev) => {
       if (!altEdit) return null;
@@ -1216,7 +1234,8 @@ function bindClipDrag(clip, layerId) {
     // that has a clock Ctrl is the speed, where everywhere else it is still
     // the hundred times finer drag; Shift stays the ten times finer one. A
     // still has no speed, and its edge with Ctrl is trimmed finely as before.
-    const stretchy = !!edge && !timelineModel.isStill(layer);
+    // V5.7. And where the speed is not shown either, every edge is.
+    const stretchy = !!edge && !timelineModel.isStill(layer) && modeAllows('speed');
     const modeOf = (ev) => altMode(ev) || (stretchy && ev.ctrlKey ? 'speed' : 'trim');
     // V5.5.2. In a slip, a slide or a roll Ctrl is the slide, so only Shift
     // makes it finer.
@@ -1729,6 +1748,12 @@ function openFadeMenu(evt, layerId, which) {
   if (busy || !timelineDriving()) return;
   const layer = timelineModel.layerById(layers, layerId);
   if (!layer) return;
+  // V5.7. The curves and the Transitions row are a tool each. In a mode that
+  // shows neither there is no menu here, and the press goes on to the
+  // timeline's own right click, the clip menu.
+  const curves = modeAllows('fadeCurves');
+  const transitions = layer.type === 'video' && modeAllows('transitions');
+  if (!curves && !transitions) return;
   evt.preventDefault();
   // Not on to the timeline's own right click, which would open the clip menu
   // over this one.
@@ -1745,7 +1770,7 @@ function openFadeMenu(evt, layerId, which) {
   const menu = document.createElement('div');
   menu.className = 'clip-menu clip-menu--fade';
   menu.setAttribute('role', 'menu');
-  for (const id of timelineModel.FADE_CURVE_IDS) {
+  for (const id of curves ? timelineModel.FADE_CURVE_IDS : []) {
     const b = document.createElement('button');
     b.className = 'clip-fade-choice' + (id === current ? ' clip-fade-choice--on' : '');
     b.setAttribute('role', 'menuitemradio');
@@ -1771,7 +1796,7 @@ function openFadeMenu(evt, layerId, which) {
   // V4.10. Under them, the row that opens the Transitions window on this end,
   // naming the transition in force. A picture's only: a sound has nothing to
   // wipe or slide.
-  if (layer.type === 'video') {
+  if (transitions) {
     const row = document.createElement('button');
     row.className = 'clip-menu__item clip-fade-transition';
     row.setAttribute('role', 'menuitem');

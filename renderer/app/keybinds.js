@@ -250,6 +250,7 @@ async function resetAllKeys() {
 }
 
 function openKeyBinds() {
+  if (!modeAllows('keyBinds')) return;
   if (isPoppedOut(keysModal)) {
     focusPopOut(keysModal);
     return;

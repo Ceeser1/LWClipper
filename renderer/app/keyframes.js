@@ -465,6 +465,9 @@ timelineStack.addEventListener('dblclick', (evt) => {
     || Math.abs(prevPress.y - lastPress.y) > KEY_DOUBLE_REACH) return;
   const layer = timelineModel.layerById(layers, clip.dataset.layerId);
   if (!layer || !timelineModel.keyframable(layer)) return;
+  // V5.7. Not on a text, a shape or a bar where their settings, which are
+  // what edits their keyframes, are not shown.
+  if (layer.kind === 'gen' && !modeAllows('genMedia')) return;
   const rect = timelineLane.getBoundingClientRect();
   const at = timelineView.xToTime(tlView, evt.clientX - rect.left);
   if (!timelineModel.covers(layer, at)) return;
