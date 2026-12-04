@@ -21,8 +21,8 @@
 //   frame below straight through while it waits, in every variant tried.
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const tempFiles = require('./tempFiles');
 const {
   videoTrackArgs, videoAudioTrackArgs, audioFileArgs, discardPartial, MIN_SPAN,
 } = require('./trimmer');
@@ -1558,50 +1558,52 @@ async function render({
   // V5.4. An HDR source's table, written beside the graph for as long as the
   // export runs (colorSpace.js). One file for each of HLG and PQ, whatever
   // number of clips are in it.
+  // V5.7.1. In the app's own temp folder (tempFiles.js), and every one of them
+  // is listed for the finally below before it is written, so a write that
+  // fails halfway, a graph that cannot be built, an error or a cancel all
+  // leave nothing behind. Until 5.7.1 they were written before the try began.
   const lutFiles = [];
-  const withLuts = { ...sources };
-  for (const [src, source] of Object.entries(sources)) {
-    const hdr = source && source.colour && source.colour.hdr;
-    if (!hdr) continue;
-    let made = lutFiles.find((f) => f.kind === hdr);
-    if (!made) {
-      made = { kind: hdr, file: path.join(os.tmpdir(), 'lwclipper-' + hdr + '-' + process.pid + '-' + Date.now() + '.cube') };
-      fs.writeFileSync(made.file, colorSpace.hdrCube(hdr));
-      lutFiles.push(made);
-    }
-    withLuts[src] = { ...source, colour: { ...source.colour, lut: made.file } };
-  }
-  const built = buildComposeArgs({
-    layers, project, trim, output: out, format, compression, sources: withLuts, encoder, window,
-  });
-  // V4.10. A graph too long for a command line is read from a file.
-  const graphFile = path.join(os.tmpdir(), 'lwclipper-graph-' + process.pid + '-' + Date.now() + '.txt');
-  const { args, graph, files: graphFiles } = spillGraph(built, graphFile);
-  if (graph !== null) {
-    for (const g of graphFiles) fs.writeFileSync(g.file, g.text);
-  }
-
-  const reader = progress.ffmpegProgress(span.duration);
+  const graphFiles = [];
   let result;
   try {
-    result = await runProcess(ffmpeg, args, (line) => {
-      const update = reader.line(line);
-      if (update && onProgress) onProgress(update.frac, update.text);
-    }, cancelToken);
-  } catch (e) {
-    // The same answer the trim gives, from the same function, because a render
-    // cancelled two minutes in leaves a far bigger piece of a file than a trim
-    // ever does and it is no more finished for that.
-    if (e instanceof ProcessCancelledError) discardPartial(out);
-    throw e;
-  } finally {
-    for (const g of [...(graph !== null ? graphFiles : []), ...lutFiles]) {
-      try {
-        fs.unlinkSync(g.file);
-      } catch {
-        // Already gone, or still held: the temp folder is the system's to sweep.
+    const withLuts = { ...sources };
+    for (const [src, source] of Object.entries(sources)) {
+      const hdr = source && source.colour && source.colour.hdr;
+      if (!hdr) continue;
+      let made = lutFiles.find((f) => f.kind === hdr);
+      if (!made) {
+        made = { kind: hdr, file: tempFiles.file(String(hdr).toLowerCase().replace(/[^a-z0-9]/g, '') || 'hdr', '.cube') };
+        lutFiles.push(made);
+        fs.writeFileSync(made.file, colorSpace.hdrCube(hdr));
       }
+      withLuts[src] = { ...source, colour: { ...source.colour, lut: made.file } };
     }
+    const built = buildComposeArgs({
+      layers, project, trim, output: out, format, compression, sources: withLuts, encoder, window,
+    });
+    // V4.10. A graph too long for a command line is read from a file.
+    const { args, graph, files } = spillGraph(built, tempFiles.file('graph', '.txt'));
+    if (graph !== null) {
+      graphFiles.push(...files);
+      for (const g of files) fs.writeFileSync(g.file, g.text);
+    }
+
+    const reader = progress.ffmpegProgress(span.duration);
+    try {
+      result = await runProcess(ffmpeg, args, (line) => {
+        const update = reader.line(line);
+        if (update && onProgress) onProgress(update.frac, update.text);
+      }, cancelToken);
+    } catch (e) {
+      // The same answer the trim gives, from the same function, because a render
+      // cancelled two minutes in leaves a far bigger piece of a file than a trim
+      // ever does and it is no more finished for that.
+      if (e instanceof ProcessCancelledError) discardPartial(out);
+      throw e;
+    }
+  } finally {
+    // Still held is the one way one stays: the start-up sweep takes it later.
+    for (const g of [...graphFiles, ...lutFiles]) tempFiles.remove(g.file);
   }
 
   if (result.exitCode !== 0) {

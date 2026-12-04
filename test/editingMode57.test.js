@@ -7,8 +7,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
+const { tempDir } = require('../dev/testTemp');
 
 const editingMode = require('../src/editingMode');
 
@@ -63,7 +63,7 @@ test('the old tick box: ticked was every tool, unticked the trimmer', () => {
 
 // The settings module asks Electron where the profile is. Hand it a folder.
 function settingsWith(file) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lwc-mode-'));
+  const dir = tempDir('lwc-mode-');
   if (file) fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(file));
   const electron = require.resolve('electron');
   const kept = require.cache[electron];

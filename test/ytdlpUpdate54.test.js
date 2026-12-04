@@ -7,12 +7,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { tempDir } = require('../dev/testTemp');
 const up = require('../src/ytdlpUpdate');
 
 function folders() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lwc-ytdlp-'));
+  const root = tempDir('lwc-ytdlp-');
   const bundled = path.join(root, 'shipped', 'yt-dlp.exe');
   fs.mkdirSync(path.dirname(bundled), { recursive: true });
   fs.writeFileSync(bundled, 'shipped 2026.10.26');

@@ -3,12 +3,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
+const { tempDir } = require('../dev/testTemp');
 // waveform.js requires 'electron' for the cache folder; stub it out so these
 // tests can run under plain `node --test` without Electron. A real temp folder
 // rather than an empty string, because the sweep tests write files into it.
-const USER_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'lwc-wave-'));
+const USER_DATA = tempDir('lwc-wave-');
 require.cache[require.resolve('electron')] = {
   exports: { app: { isPackaged: false, getPath: () => USER_DATA } },
 };

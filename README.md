@@ -59,9 +59,10 @@ npm start
 npm test
 ```
 
-No network, no ffmpeg, nothing on disk beyond temp folders the tests make and
-clean up themselves. There is also a translation check, which reports any string
-in the app with no entry in `locales/`, and any entry no longer used:
+No network, no ffmpeg, nothing on disk beyond temp folders the tests make in
+%TEMP%\LWClipper-tests and remove again. There is also a translation check,
+which reports any string in the app with no entry in `locales/`, and any entry
+no longer used:
 
 ```
 node scripts/check-locales.js

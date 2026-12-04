@@ -9,10 +9,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
+const { tempDir } = require('../dev/testTemp');
 
-const USER_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'lwc-perf412-'));
+const USER_DATA = tempDir('lwc-perf412-');
 require.cache[require.resolve('electron')] = {
   exports: { app: { isPackaged: false, getPath: () => USER_DATA } },
 };

@@ -75,6 +75,7 @@ const { ProcessCancelledError, runProcess } = require('./src/processRunner');
 const ytdlpUpdate = require('./src/ytdlpUpdate');
 const recentProjects = require('./src/recentProjects');
 const launchArgs = require('./src/launchArgs');
+const tempFiles = require('./src/tempFiles');
 
 // V3.8.5. One app, however it was started. A .lwc double-clicked while the app
 // is open goes to the window that is already there, which asks the Different
@@ -636,6 +637,9 @@ app.whenReady().then(() => {
   }
   // V4.12. The waveforms and thumbnails of the last run are no longer swept
   // here: they are what a project opened again draws from, see will-quit.
+  // V5.7.1. What a crash or a killed run left in the app's temp folder, an
+  // hour old or more (src/tempFiles.js).
+  tempFiles.sweep();
   // V3.6.1. Before the window, so the page's first question finds the answer.
   startSession();
 
@@ -675,6 +679,8 @@ app.on('will-quit', () => {
   filmstrip.abort();
   loopScan.release();
   endSession();
+  // V5.7.1. Whatever temporary file this run did not get to delete.
+  tempFiles.clearOwn();
 });
 
 /** How much the waveforms and thumbnails take up on disk, in bytes. */
@@ -861,9 +867,11 @@ ipcMain.handle('app:deleteAppFiles', async () => {
     'del "%~f0" >nul 2>&1',
     '',
   ].join('\r\n');
-  const scriptPath = path.join(app.getPath('temp'),
-    'lwclipper-remove-' + Date.now() + '.cmd');
+  // In the app's temp folder, named so the exit below leaves it alone: it is
+  // still running then (src/tempFiles.js).
+  let scriptPath;
   try {
+    scriptPath = tempFiles.lasting('remove', '.cmd');
     fs.writeFileSync(scriptPath, script);
   } catch {
     return { cancelled: false, error: 'Could not write the cleanup step.' };

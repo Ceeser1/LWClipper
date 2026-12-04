@@ -3,13 +3,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
+const { tempDir } = require('../dev/testTemp');
 
 // filmstrip.js requires 'electron' for the cache folder; stub it out so these
 // tests run under plain `node --test`. A real temp folder rather than an empty
 // string, because the sweep tests write files into it.
-const USER_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'lwc-strip-'));
+const USER_DATA = tempDir('lwc-strip-');
 require.cache[require.resolve('electron')] = {
   exports: { app: { isPackaged: false, getPath: () => USER_DATA } },
 };

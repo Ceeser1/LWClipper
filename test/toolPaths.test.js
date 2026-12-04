@@ -3,12 +3,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
+const { tempDir } = require('../dev/testTemp');
 
 // toolPaths reaches for Electron's app to resolve the Videos folder. A real
 // temp folder stands in for it, since these tests create directories for real.
-const FAKE_VIDEOS = fs.mkdtempSync(path.join(os.tmpdir(), 'lwc-videos-'));
+const FAKE_VIDEOS = tempDir('lwc-videos-');
 require.cache[require.resolve('electron')] = {
   exports: {
     app: {
@@ -22,7 +22,6 @@ const settings = require('../src/settings');
 const toolPaths = require('../src/toolPaths');
 
 const NAME = 'LWClipper_cache';
-const tempDir = (label) => fs.mkdtempSync(path.join(os.tmpdir(), label));
 
 test.afterEach(() => {
   settings.set({ cacheDir: null });

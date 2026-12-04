@@ -12,9 +12,9 @@
 // the icon needs an .ico decoder and the name needs a font, and neither is
 // worth hand-rolling for one 400x280 picture.
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { app, BrowserWindow, nativeImage } = require('electron');
+const tempFiles = require('../src/tempFiles');
 
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'assets', 'splash.bmp');
@@ -85,9 +85,27 @@ app.whenReady().then(async () => {
   if (icon.isEmpty()) throw new Error('icon.ico did not decode');
   const size = icon.getSize();
 
-  const html = path.join(os.tmpdir(), 'lwclipper-splash-' + process.pid + '.html');
-  fs.writeFileSync(html, page(icon.toDataURL()));
+  // In the app's temp folder, and gone again however the drawing ends.
+  const html = tempFiles.file('splash', '.html');
+  try {
+    fs.writeFileSync(html, page(icon.toDataURL()));
+    await draw(html);
+  } finally {
+    tempFiles.remove(html);
+  }
 
+  console.log('icon     : ' + size.width + 'x' + size.height + ' from icon.ico');
+  console.log('wrote    : ' + OUT);
+  console.log('           ' + WIDTH + 'x' + HEIGHT + ', '
+    + fs.statSync(OUT).size.toLocaleString() + ' bytes');
+  app.exit(0);
+}).catch((error) => {
+  console.error(String((error && error.stack) || error));
+  app.exit(1);
+});
+
+/** Draws the page in an offscreen window and writes the bitmap. */
+async function draw(html) {
   const win = new BrowserWindow({
     width: WIDTH,
     height: HEIGHT,
@@ -106,15 +124,5 @@ app.whenReady().then(async () => {
   }
 
   fs.writeFileSync(OUT, toBmp24(shot.toBitmap(), WIDTH, HEIGHT));
-  fs.unlinkSync(html);
   win.destroy();
-
-  console.log('icon     : ' + size.width + 'x' + size.height + ' from icon.ico');
-  console.log('wrote    : ' + OUT);
-  console.log('           ' + WIDTH + 'x' + HEIGHT + ', '
-    + fs.statSync(OUT).size.toLocaleString() + ' bytes');
-  app.exit(0);
-}).catch((error) => {
-  console.error(String((error && error.stack) || error));
-  app.exit(1);
-});
+}

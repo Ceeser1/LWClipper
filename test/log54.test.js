@@ -6,13 +6,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const testTemp = require('../dev/testTemp');
 const log = require('../src/log');
 const { runProcess, setObserver } = require('../src/processRunner');
 
 function tempDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'lwc-log-'));
+  return testTemp.tempDir('lwc-log-');
 }
 function read(dir, name = log.FILE) {
   return fs.readFileSync(path.join(dir, name), 'utf8');

@@ -66,14 +66,14 @@ test('cookieArgs refuses anything not on the allowlist', () => {
 // ---- a merge left under its temporary name ----
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { tempDir } = require('../dev/testTemp');
 
 const STUCK = "ERROR: [WinError 32] The process cannot access the file because it is being used by another process: "
   + "'C:\\cache\\vid.1080p.temp.mp4' -> 'C:\\cache\\vid.1080p.mp4'";
 
 function stuckDir() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lwc-merge-'));
+  const dir = tempDir('lwc-merge-');
   for (const [name, text] of [['vid.1080p.temp.mp4', 'merged'], ['vid.1080p.f137.mp4', 'v'],
     ['vid.1080p.f140.m4a', 'a'], ['other.1080p.f137.mp4', 'keep'], ['vid.720p.mp4', 'keep']]) {
     fs.writeFileSync(path.join(dir, name), text);

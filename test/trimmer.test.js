@@ -7,8 +7,8 @@ const assert = require('node:assert/strict');
 require.cache[require.resolve('electron')] = { exports: { app: { isPackaged: false, getPath: () => '' } } };
 const { buildTrimArgs, parseFrameRate, discardPartial } = require('../src/trimmer');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
+const { tempDir } = require('../dev/testTemp');
 
 // probeMedia always reports these, so a call without them is describing a state
 // the app cannot actually be in. Named here so the argv tests read as real cuts.
@@ -591,7 +591,7 @@ test('anything ffprobe will not commit to is no rate at all', () => {
 // ---- the partial file a cancelled encode leaves, Step 16 ----
 
 test('a cancelled encode leaves nothing behind under the name that was chosen', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lwc-partial-'));
+  const dir = tempDir('lwc-partial-');
   const half = path.join(dir, 'clip.mp4');
   fs.writeFileSync(half, 'the first four seconds');
   discardPartial(half);
@@ -603,7 +603,7 @@ test('a destination that was never written is not an error', () => {
   // Cancel can land before ffmpeg has opened the file at all, and there is
   // nothing wrong with that: the job still ended with no output, which is what
   // this has to leave behind either way.
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lwc-partial-'));
+  const dir = tempDir('lwc-partial-');
   discardPartial(path.join(dir, 'never-written.mp4'));
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -612,7 +612,7 @@ test('a path that cannot be removed is swallowed rather than thrown', () => {
   // A directory where a file was expected: rmSync refuses it without recursive,
   // which stands in for the handle another process might still hold. Cancel has
   // already happened, and failing to tidy up is not a second failure to report.
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lwc-partial-'));
+  const dir = tempDir('lwc-partial-');
   const blocked = path.join(dir, 'clip.mp4');
   fs.mkdirSync(blocked);
   fs.writeFileSync(path.join(blocked, 'inside.txt'), 'x');
