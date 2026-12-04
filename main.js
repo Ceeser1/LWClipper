@@ -528,9 +528,13 @@ function toolVersion(exe, args, pattern) {
     }
     let out = '';
     let child;
+    // V5.7.2. A yt-dlp killed at the 8 seconds unpacked into a folder of its
+    // own, which goes once it has closed (src/tempFiles.js toolRun).
+    const own = tempFiles.toolRun(exe);
     try {
-      child = spawn(exe, args, { windowsHide: true });
+      child = spawn(exe, args, { windowsHide: true, env: own.env });
     } catch {
+      own.done();
       resolve(null);
       return;
     }
@@ -540,10 +544,12 @@ function toolVersion(exe, args, pattern) {
     child.stdout.on('data', (d) => { out += d; });
     child.on('error', () => {
       clearTimeout(timer);
+      own.done();
       resolve(null);
     });
     child.on('close', () => {
       clearTimeout(timer);
+      own.done();
       const m = pattern.exec(out);
       resolve(m ? m[1] : (out.trim().split(/\r?\n/)[0] || null));
     });

@@ -2,6 +2,7 @@
 
 const { spawn } = require('child_process');
 const readline = require('readline');
+const tempFiles = require('./tempFiles');
 
 class ProcessCancelledError extends Error {}
 
@@ -38,7 +39,16 @@ function appendCapped(tail, line) {
 function runProcess(exePath, args, onStdoutLine, cancelToken) {
   return new Promise((resolve, reject) => {
     const started = Date.now();
-    const child = spawn(exePath, args, { windowsHide: true });
+    // V5.7.2. yt-dlp unpacks into a folder of its own, removed once it has
+    // closed, so a Cancel's kill no longer leaves 29 MB in %TEMP% (tempFiles).
+    const own = tempFiles.toolRun(exePath);
+    let child;
+    try {
+      child = spawn(exePath, args, { windowsHide: true, env: own.env });
+    } catch (err) {
+      own.done();
+      throw err;
+    }
     const stdoutTail = [];
     const stderrTail = [];
 
@@ -71,11 +81,13 @@ function runProcess(exePath, args, onStdoutLine, cancelToken) {
     errRl.on('line', (line) => appendCapped(stderrTail, line));
 
     child.on('error', (err) => {
+      own.done();
       tell({ exe: exePath, args, ms: Date.now() - started, spawnError: err });
       reject(err);
     });
 
     child.on('close', (code) => {
+      own.done();
       tell({
         exe: exePath, args, exitCode: code, ms: Date.now() - started,
         cancelled: !!(cancelToken && cancelToken.cancelled), stderrTail,

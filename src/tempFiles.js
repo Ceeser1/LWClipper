@@ -25,6 +25,23 @@
  *
  * os.tmpdir() is the same folder as Electron's getPath('temp'), and asking os
  * keeps this module usable without Electron (the build scripts, the tests).
+ *
+ * V5.7.2. yt-dlp gets a folder of its own here for every run (`toolRun`).
+ * yt-dlp.exe is a PyInstaller one-file program: each run unpacks about 29 MB
+ * into a new _MEI folder in TEMP, and only removes it when it is let exit. A
+ * yt-dlp that is killed (Cancel, a timeout) leaves the whole folder, and each
+ * Cancel added one loose in %TEMP%. Told to use a folder of the app's as its
+ * TEMP and TMP, it unpacks there instead, and the app removes that folder
+ * once the run is over, however it ended. Another program's yt-dlp folders
+ * in %TEMP% are never touched: only the folder the app made is removed.
+ *
+ * A folder still in use is never removed (`free`): it is renamed first, and
+ * Windows refuses to rename a folder while a running program holds files in
+ * it, as a running yt-dlp does its unpacked Python. A plain delete would take
+ * what it could and pull the rest out from under the program. This matters to
+ * the sweep at start as well, because a yt-dlp outlives the app that started
+ * it (closing the app does not stop a download) and may still be running in
+ * a folder over an hour old.
  */
 
 const fs = require('fs');
@@ -72,6 +89,65 @@ function remove(p) {
   }
 }
 
+/**
+ * Deletes one file or folder unless a running program still holds it: renamed
+ * first, which Windows refuses while it is in use, and then deleted. True when
+ * it is gone. What is renamed and then cannot be deleted is left under its
+ * new name for the sweep.
+ */
+function free(p) {
+  if (!fs.existsSync(p)) return true;
+  const moved = lasting('gone');
+  try {
+    fs.renameSync(p, moved);
+  } catch {
+    return false;
+  }
+  return remove(moved);
+}
+
+const YT_DLP = /^yt-dlp/i;
+const RELEASE_TRIES = 10;
+const RELEASE_WAIT_MS = 200;
+
+/**
+ * V5.7.2. What to start a tool with so that it leaves nothing in %TEMP%:
+ * `{ env, done }`. For yt-dlp, `env` is this process's environment with TEMP
+ * and TMP pointing at a new folder of its own, and `done()` removes that
+ * folder once the run is over, trying for about two seconds while the last of
+ * it is let go (a killed run's files can take a moment) and leaving it to the
+ * sweep after that. Call `done` after the tool has closed, not merely been
+ * told to stop. Any other tool, and a yt-dlp whose folder could not be made,
+ * gets `env` undefined, which is the environment as it is, and a `done` that
+ * does nothing. The folder's name carries no process id, so the exit sweep
+ * leaves it: a yt-dlp still running when the app closes goes on to finish.
+ */
+function toolRun(exe) {
+  const none = { env: undefined, done: async () => true };
+  if (!exe || !YT_DLP.test(path.basename(String(exe)))) return none;
+  let folder;
+  try {
+    folder = lasting('ytdlp');
+    fs.mkdirSync(folder);
+  } catch {
+    return none;
+  }
+  let released = null;
+  const done = () => {
+    if (!released) {
+      released = (async () => {
+        for (let i = 0; i < RELEASE_TRIES; i++) {
+          if (free(folder)) return true;
+          await new Promise((r) => setTimeout(r, RELEASE_WAIT_MS));
+        }
+        return false;
+      })();
+    }
+    return released;
+  };
+  return { env: { ...process.env, TEMP: folder, TMP: folder }, done, folder };
+}
+
 /** The folder's entries, or none when it does not exist yet. */
 function entries() {
   const d = path.join(os.tmpdir(), FOLDER);
@@ -95,7 +171,7 @@ function sweep(maxAgeMs = MAX_AGE_MS, now = Date.now()) {
     } catch {
       continue;
     }
-    if (now - stat.mtimeMs > maxAgeMs && remove(full)) gone += 1;
+    if (now - stat.mtimeMs > maxAgeMs && free(full)) gone += 1;
   }
   return gone;
 }
@@ -111,5 +187,5 @@ function clearOwn(pid = process.pid) {
 }
 
 module.exports = {
-  FOLDER, MAX_AGE_MS, dir, file, lasting, remove, sweep, clearOwn,
+  FOLDER, MAX_AGE_MS, dir, file, lasting, remove, free, toolRun, sweep, clearOwn,
 };

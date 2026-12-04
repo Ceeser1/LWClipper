@@ -8,6 +8,7 @@ const { safeFilename, containerFor } = require('./backend');
 const settings = require('./settings');
 const projectClaim = require('./claim');
 const ytdlpUpdate = require('./ytdlpUpdate');
+const tempFiles = require('./tempFiles');
 
 // In a packaged build, tools/ ships under process.resourcesPath (see
 // extraResources in package.json). In dev, it's just the tools/ folder
@@ -56,11 +57,16 @@ function ownToolsDir() {
 
 /** A yt-dlp's version, read by running it, or null. Up to a few seconds: it unpacks itself first. */
 function ytDlpVersionSync(exe) {
+  // V5.7.2. Unpacked into a folder of its own, which goes when it is done,
+  // also when the timeout kills it (src/tempFiles.js toolRun).
+  const own = tempFiles.toolRun(exe);
   try {
-    const out = execFileSync(exe, ['--version'], { encoding: 'utf8', timeout: 20000, windowsHide: true });
+    const out = execFileSync(exe, ['--version'], { encoding: 'utf8', timeout: 20000, windowsHide: true, env: own.env });
     return out.trim().split(/\s+/)[0] || null;
   } catch {
     return null;
+  } finally {
+    own.done();
   }
 }
 
