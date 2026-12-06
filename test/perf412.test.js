@@ -423,7 +423,9 @@ test('a request for another file no longer ends the analysis in flight', () => {
   // The old first line of peaksFor was a bare abort(): a second clip's
   // request killed the first one's decode, and what it had read by then was
   // cached as the whole waveform.
-  assert.match(peaksFor, /if \(currentChild && currentFile === filePath\) abort\(\);\s+const peaks = await enqueue\(/);
+  // V5.8. The same file and the same sound track of it: another track is
+  // another row's waveform, and is wanted as much.
+  assert.match(peaksFor, /const reading = filePath \+ '\|' \+ track;\s+if \(currentChild && currentFile === reading\) abort\(\);\s+const peaks = await enqueue\(/);
   assert.equal((peaksFor.match(/\babort\(\)/g) || []).length, 1);
   // And a decode that was stopped answers as stopped, never with what it had.
   assert.match(src, /if \(child\.lwcStopped\) return reject\(stoppedError\(\)\);/);
@@ -433,7 +435,8 @@ test('a request for another file no longer ends the analysis in flight', () => {
 
 test('the window is told when a request was stopped, and asks again instead of giving up', () => {
   // V5.6. Three: the waveform, the thumbnails, and the Loop Editor's search, which answers the same way.
-  assert.equal((MAIN.match(/stopped: !!\(e && e\.stopped\)/g) || []).length, 3);
+  // V5.8. Four: a sound track being copied out for the preview does too.
+  assert.equal((MAIN.match(/stopped: !!\(e && e\.stopped\)/g) || []).length, 4);
   const peaks = fn(CLIPS, 'ensurePeaks');
   const stopped = peaks.slice(peaks.indexOf('if (result.stopped)'), peaks.indexOf('if (!result.ok)'));
   assert.match(stopped, /pending: false/);
@@ -451,7 +454,9 @@ test('waveforms and thumbnails are kept between runs, and Clear cache is what em
   assert.equal((MAIN.match(/filmstrip\.clearStrips\(\)/g) || []).length, 1);
   const from = MAIN.indexOf("ipcMain.handle('tools:clearCache'");
   const handler = MAIN.slice(from, MAIN.indexOf('\n});\n', from));
-  assert.match(handler, /const derived = derivedCacheBytes\(\);\s+waveform\.clearPeaks\(\);\s+filmstrip\.clearStrips\(\);\s+freed \+= Math\.max\(0, derived - derivedCacheBytes\(\)\);/);
+  // V5.8. The copied sound tracks go in the same sweep and count in what it freed.
+  assert.match(handler, /const derived = derivedCacheBytes\(\);\s+waveform\.clearPeaks\(\);\s+filmstrip\.clearStrips\(\);\s+(?:\/\/.*\s+)*audioTracks\.clearTracks\(\);\s+freed \+= Math\.max\(0, derived - derivedCacheBytes\(\)\);/);
+  assert.equal((MAIN.match(/audioTracks\.clearTracks\(\)/g) || []).length, 1);
   // Quitting stops what is running without deleting anything.
   const quit = MAIN.slice(MAIN.indexOf("app.on('will-quit'"));
   assert.match(quit.slice(0, quit.indexOf('\n});\n')), /waveform\.abort\(\);\s+filmstrip\.abort\(\);/);

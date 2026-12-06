@@ -51,7 +51,57 @@ function setDropActive(on) {
   const audioOn = active && audioDropAllowed();
   audioSection.dataset.drop = String(audioOn);
   audioDropHint.hidden = !audioOn;
-  if (!active) setDropHover(null);
+  if (!active) {
+    setDropHover(null);
+    paintFileLanding(null, null);
+  }
+}
+
+// ---- V5.8. What a file dragged in from outside would make ----
+//
+// The boxes a Project Media tile shows while it is dragged (clips.js
+// paintLandingBoxes), as far as they can be drawn for a file the app has not
+// read. Chromium does not give a dragged file's path until it is let go (the
+// list of files is empty until then, by the browser's own rule), so there is
+// no reading it: no length, no count of sound tracks. What it does give is
+// the kind of file each says it is, and that is enough to say "a picture and
+// its sound" or "a sound" on the row under the pointer. The boxes are drawn
+// as the guess they are, dashed and with no end, and the real rows appear
+// when the file is let go. A file whose kind is not given (a project, a
+// container Windows has no type for) shows the plain highlight it always had.
+
+let fileLandingKey = '';
+
+/** 'video', 'audio' or 'image' for the first file of a drag, null when it does not say. */
+function fileDragKind(evt) {
+  const items = evt && evt.dataTransfer ? evt.dataTransfer.items : null;
+  if (!items || !items.length) return null;
+  const type = String(items[0].type || '').toLowerCase();
+  if (type.startsWith('video/')) return 'video';
+  if (type.startsWith('audio/')) return 'audio';
+  if (type.startsWith('image/')) return 'image';
+  return null;
+}
+
+function paintFileLanding(zone, evt) {
+  const row = zone && zone.dataset && zone.dataset.emptyType ? zone.dataset.emptyType : null;
+  const kind = row && timelineDriving() ? fileDragKind(evt) : null;
+  // The row a drop on this zone would be opened into, as openIntoLayer reads it.
+  const want = row === 'auto' ? (kind === 'audio' ? 'audio' : 'video') : row;
+  if (!kind || (want === 'audio' && kind === 'image')) {
+    if (fileLandingKey) clearLandingBoxes();
+    fileLandingKey = '';
+    return;
+  }
+  // dragover comes many times a second with nothing changed.
+  const key = kind + '|' + row + '|' + (zone.dataset.lane || '');
+  if (key === fileLandingKey) return;
+  fileLandingKey = key;
+  const data = { isImage: kind === 'image', isAudio: kind === 'audio', hasAudio: kind !== 'image' };
+  const lane = zone.dataset.lane === undefined || zone.dataset.lane === '' ? undefined : Number(zone.dataset.lane);
+  // A file from outside starts at the beginning of the timeline. An image's
+  // length is the one that is known: the model's own for a still.
+  paintLandingBoxes(mediaLanding(want, data, lane), 0, kind === 'image' ? timelineModel.IMAGE_SECONDS : 0, 1);
 }
 
 // Both zones light up for the whole drag, so the one under the pointer is
@@ -98,7 +148,9 @@ document.addEventListener('dragover', (evt) => {
   if (!isFileDrag(evt)) return;
   evt.preventDefault();
   evt.dataTransfer.dropEffect = busy ? 'none' : 'copy';
-  setDropHover(busy ? null : dropZoneUnder(evt));
+  const zone = busy ? null : dropZoneUnder(evt);
+  setDropHover(zone);
+  paintFileLanding(zone, evt);
 });
 
 document.addEventListener('dragleave', (evt) => {
@@ -208,6 +260,8 @@ async function handleAudioDrop(filePath) {
     path: filePath,
     name: filePath.split(/[\\/]/).pop(),
     duration: result.data.duration,
+    // V5.8. Which of its sound tracks a player sounds, for the waveform.
+    audioDefault: result.data.audioDefault,
   });
 }
 
@@ -776,7 +830,10 @@ async function loadAudioPeaks() {
   const trackDur = activeTrackDuration();
   const token = ++audioToken;
   setAudioStatus(t('Reading audio...'));
-  const result = await window.lwclipper.audioPeaks(source, trackDur, wantedBuckets(trackDur));
+  // V5.8. Of the track that is heard: a file with several sound tracks is
+  // played by its default one here, and that is the one to draw.
+  const heard = (audioTrack ? audioTrack.audioDefault : media.audioDefault) || 0;
+  const result = await window.lwclipper.audioPeaks(source, trackDur, wantedBuckets(trackDur), heard);
   if (token !== audioToken) return; // a newer request has taken over
 
   if (!result.ok) {

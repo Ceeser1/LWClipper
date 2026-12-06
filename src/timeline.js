@@ -1471,6 +1471,12 @@ const timelineModel = (() => {
     return { form, refHeight, text: textOf(src.text) };
   }
 
+  /** V5.8. The sound track of its file a layer plays: a whole number from 0, 0 for anything else. */
+  function audioStreamOf(layer) {
+    const n = Number(layer && layer.audioStream);
+    return Number.isInteger(n) && n > 0 ? n : 0;
+  }
+
   function createLayer(props = {}) {
     const kind = kindOf(props);
     const still = kind !== 'media';
@@ -1504,6 +1510,13 @@ const timelineModel = (() => {
       name: props.name || '',
       // A generated layer has no file, so any path it was handed means nothing.
       src: kind === 'gen' ? null : (props.src || null),
+      // V5.8. Which of the file's sound tracks a sound plays, counted from 0
+      // the way ffmpeg counts them (0:a:0 is the first). 0 on every layer
+      // written before this, which only ever heard the first, and on a
+      // picture, which has no sound of its own. Declared here for the reason
+      // groupId is: a field createLayer does not name is a field the project
+      // open path drops.
+      audioStream: props.type === 'audio' && kind === 'media' ? audioStreamOf(props) : 0,
       start: round(Math.max(0, props.start || 0)),
       duration: round(duration),
       sourceIn: round(sourceIn),
@@ -2495,6 +2508,50 @@ const timelineModel = (() => {
     if (!layers.some(moves)) return layers;
     // A join whose pieces are no longer end to end is no join (normalizeJoins).
     return normalizeJoins(layers.map((l) => (moves(l) ? { ...l, start: round(l.start + shift) } : l)));
+  }
+
+  /**
+   * V5.8. Where a file's picture and each of its sound tracks land: one entry
+   * a layer to be made, `{ type, lane, stream, enabled }`, the picture first.
+   * See renderer/app/clips.js mediaLanding for the rule in words and whose it
+   * is; this is the one place it is worked out, for the boxes shown while a
+   * file is dragged and for the rows made when it is let go.
+   *
+   * `type` is what the file is added as ('video' for a picture with or
+   * without sound, 'audio' for sound alone), `sounds` how many sound tracks
+   * of it become rows, and `lane` the row of that kind it was aimed at, null
+   * or undefined for none.
+   */
+  function mediaLanding(layers, type, sounds, lane) {
+    const aimed = laneValue(lane);
+    const fresh = { video: laneCount(layers, 'video'), audio: laneCount(layers, 'audio') };
+    const pieces = [];
+    // The audio row the first sound track goes on, null for rows of their own.
+    let from = null;
+    if (type === 'video') {
+      const onRow = aimed !== null && !laneLocked(layers, 'video', aimed);
+      pieces.push({ type: 'video', lane: onRow ? aimed : fresh.video, stream: 0, enabled: true });
+      if (onRow) from = 0;
+    } else if (aimed !== null && !laneLocked(layers, 'audio', aimed)) {
+      from = aimed;
+    }
+    let at = from === null ? fresh.audio : from;
+    const count = Math.max(0, Math.floor(Number(sounds) || 0));
+    for (let stream = 0; stream < count; stream += 1) {
+      // A locked row takes nothing: a track passes over it to the next.
+      while (at < fresh.audio && laneLocked(layers, 'audio', at)) at += 1;
+      const row = at;
+      pieces.push({
+        type: 'audio',
+        lane: row,
+        stream,
+        // Only the first starts switched on. Enabled is the row's, though, so
+        // a later track on a row that holds clips takes that row's.
+        enabled: stream === 0 || layers.some((l) => l.type === 'audio' && l.lane === row && l.enabled),
+      });
+      at += 1;
+    }
+    return pieces;
   }
 
   function replace(layers, id, fn) {
@@ -4560,6 +4617,8 @@ const timelineModel = (() => {
   return {
     MIN_LAYER_SPAN,
     createLayer,
+    audioStreamOf,
+    mediaLanding,
     endOf,
     sourceRemaining,
     sourceBefore,

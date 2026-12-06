@@ -1335,7 +1335,12 @@ function buildComposeArgs({
       const label = 'a' + n;
       labels.push('[' + label + ']');
       const fades = timeline.alphaFadesOf(l);
-      sound.push('[' + indexOf.get(l.id) + ':a]'
+      // V5.8. The sound track the layer names, where it is not the file's
+      // first: a recording with the microphone on a track of its own has two,
+      // and "a" alone is always the first. Left as "a" for the first so every
+      // graph written before this reads as it did.
+      const track = timeline.audioStreamOf(l);
+      sound.push('[' + indexOf.get(l.id) + (track ? ':a:' + track : ':a') + ']'
         + chain([
           'asetpts=PTS-STARTPTS',
           // V4.11. Its speed first, so the fades after it are in the
@@ -1616,7 +1621,32 @@ async function render({
   return out;
 }
 
+/**
+ * V5.8. The enabled sounds that name a sound track their file does not have:
+ * a file put back under the same name with fewer tracks than it had. Asked
+ * before the export starts, because what ffmpeg says of it ("Stream specifier
+ * ':a:1' in filtergraph description ... matches no streams") names neither
+ * the clip nor the cure. `probe` is trimmer.probeMedia. Only a later track is
+ * asked about; the first is read as it always was.
+ */
+function missingSoundTracks(layers, probe) {
+  const counts = new Map();
+  const missing = [];
+  for (const l of layers || []) {
+    if (!l || l.type !== 'audio' || !l.enabled || !l.src || !(l.duration > 0)) continue;
+    const track = timeline.audioStreamOf(l);
+    if (!track) continue;
+    if (!counts.has(l.src)) {
+      const info = probe(l.src) || {};
+      counts.set(l.src, Array.isArray(info.audioStreams) ? info.audioStreams.length : 0);
+    }
+    if (track >= counts.get(l.src)) missing.push({ id: l.id, name: l.name || path.basename(l.src), track });
+  }
+  return missing;
+}
+
 module.exports = {
   buildComposeArgs, outputSpan, enableExpr, sourceSizes, sourceColours, render, spillGraph, GRAPH_ARG_MAX, tempoFilters, windowSkip,
+  missingSoundTracks,
   piecewise, PIECEWISE_CHAIN,
 };

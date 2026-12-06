@@ -274,7 +274,7 @@ async function trim(media, dst, start, end, accurate, compression, audio, crop, 
 
 const NO_MEDIA = {
   duration: 0, hasAudio: false, width: 0, height: 0, fps: 0, videoCodec: '', audioCodec: '',
-  audioBitrate: 0,
+  audioBitrate: 0, audioStreams: [], audioDefault: 0,
   colorSpace: '', colorTransfer: '', colorPrimaries: '', colorRange: '', pixFmt: '',
 };
 
@@ -297,6 +297,19 @@ function parseFrameRate(text) {
 }
 
 /**
+ * V5.8. The name a file gives one of its sound tracks, '' when it gives none.
+ * An mp4 that names nothing still carries a handler name, the muxer's own
+ * ("SoundHandler", "Core Media Audio"), which is no name of the track's.
+ */
+function streamTitle(tags) {
+  const t = tags && typeof tags === 'object' ? tags : {};
+  const title = String(t.title || '').trim();
+  if (title) return title;
+  const handler = String(t.handler_name || '').trim();
+  return /handler|core media|iso media|^stereo$|^mono$/i.test(handler) ? '' : handler;
+}
+
+/**
  * Duration, whether there is an audio stream, and the frame size, from a single
  * ffprobe call. Folding them into one query keeps opening a file at the cost it
  * already had. The frame size is what the crop is measured against, and it is
@@ -312,19 +325,38 @@ function probeMedia(filePath) {
       '-show_entries',
       'format=duration,bit_rate'
         + ':stream=codec_type,codec_name,width,height,bit_rate,r_frame_rate'
-        + ',pix_fmt,color_space,color_transfer,color_primaries,color_range',
+        + ',pix_fmt,color_space,color_transfer,color_primaries,color_range,channels'
+        + ':stream_tags=title,handler_name:stream_disposition=default',
       '-of', 'json', filePath,
     ], { encoding: 'utf8', timeout: 30000, windowsHide: true });
     const info = JSON.parse(out);
     const d = parseFloat((info.format && info.format.duration) || '');
     const streams = Array.isArray(info.streams) ? info.streams : [];
     const video = streams.find((st) => st.codec_type === 'video') || {};
-    const audio = streams.find((st) => st.codec_type === 'audio') || {};
+    const sounds = streams.filter((st) => st.codec_type === 'audio');
+    const audio = sounds[0] || {};
     const size = (v) => (Number.isFinite(Number(v)) ? Math.floor(Number(v)) : 0);
     const rate = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : 0);
     return {
       duration: Number.isFinite(d) ? d : 0,
-      hasAudio: streams.some((st) => st.codec_type === 'audio'),
+      hasAudio: sounds.length > 0,
+      // V5.8. Every sound track the file has, in the file's order, which is
+      // the order ffmpeg counts them in as 0:a:0, 0:a:1 and so on. A recording
+      // can hold several (the game on one, the microphone on another), and
+      // until now only the first was ever seen. The title is the file's own
+      // name for the track where it gives one.
+      audioStreams: sounds.map((st) => ({
+        codec: String(st.codec_name || ''),
+        channels: size(st.channels),
+        title: streamTitle(st.tags),
+      })),
+      // V5.8. The track a player handed the whole file sounds, and the one
+      // ffmpeg takes when it is left to choose: the first the file marks as
+      // its default, and the first of all when it marks none. Measured in the
+      // window with a file whose second track carries the mark: Chromium
+      // played the second. Easy mode, which knows one sound track, draws the
+      // waveform of this one, so what is drawn is what is heard.
+      audioDefault: Math.max(0, sounds.findIndex((st) => st.disposition && Number(st.disposition.default) === 1)),
       width: size(video.width),
       height: size(video.height),
       // The project's own rate is seeded from its first source, so this has to
@@ -358,7 +390,7 @@ function probeDuration(filePath) {
 }
 
 module.exports = {
-  buildTrimArgs, trim, probeMedia, probeDuration, parseFrameRate, discardPartial, MIN_SPAN,
+  buildTrimArgs, trim, probeMedia, probeDuration, parseFrameRate, discardPartial, MIN_SPAN, streamTitle,
   // Exported for composer.js, so advanced mode encodes with exactly the same
   // codec choices rather than growing a second copy of the x264 line.
   videoTrackArgs, videoAudioTrackArgs, audioFileArgs,

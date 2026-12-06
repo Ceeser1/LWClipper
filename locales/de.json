@@ -822,5 +822,8 @@
   "Advanced mode": "Erweiterter Modus",
   "Expert mode": "Expertenmodus",
   "Drag right to fade this layer in.": "Nach rechts ziehen, um diese Ebene einzublenden.",
-  "Drag left to fade this layer out.": "Nach links ziehen, um diese Ebene auszublenden."
+  "Drag left to fade this layer out.": "Nach links ziehen, um diese Ebene auszublenden.",
+  "Sound track {n}": "Tonspur {n}",
+  "Sound track {n} of {name} could not be read for the preview.": "Tonspur {n} von {name} konnte für die Vorschau nicht gelesen werden.",
+  "{name} plays sound track {n} of its file, which the file does not have. Switch that layer off or remove the clip to export.": "{name} spielt Tonspur {n} seiner Datei, die es in der Datei nicht gibt. Schalte diese Ebene aus oder entferne den Clip, um zu exportieren."
 }

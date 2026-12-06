@@ -232,10 +232,11 @@ function setLayers(next, restoring) {
 }
 
 /**
- * A file becoming one or two layers.
+ * A file becoming its layers.
  *
  * Step 14: a video file with sound in it makes a video layer and an audio
- * layer, linked. That is the only way a video's own sound reaches the output,
+ * layer, linked. V5.8: an audio layer for each sound track it has, see
+ * mediaSoundCount and mediaLanding below. That is the only way a video's own sound reaches the output,
  * because a video layer is picture only: the encoder builds its audio graph
  * from the audio layers and nothing else.
  *
@@ -243,6 +244,168 @@ function setLayers(next, restoring) {
  * "take the sound and leave the picture", and answering it with a picture as
  * well would be ignoring what was asked.
  */
+/**
+ * V5.8. How many sound tracks of a file become rows.
+ *
+ * The user: "files can have 2 audio tracks, but LWClipper only ever imports
+ * one", and "the extra sound tracks should be there in advanced and expert.
+ * easy mode only knows a single sound track." Every track the probe listed.
+ * A description that lists none (one made before 5.8, or a file ffprobe
+ * found no sound in) counts as it always did: one for a file asked for as
+ * sound, one for a video that says it has sound, none for a silent video.
+ */
+function mediaSoundCount(type, data) {
+  if (type === 'video' && data.isImage) return 0;
+  const listed = Array.isArray(data.audioStreams) ? data.audioStreams.length : 0;
+  if (listed) return listed;
+  return type === 'audio' || data.hasAudio ? 1 : 0;
+}
+
+/**
+ * V5.8. Where a file's picture and each of its sound tracks land: one entry
+ * a layer to be made, `{ type, lane, stream, enabled }`, the picture first.
+ * Worked out in one place so the boxes shown while a tile is dragged
+ * (projectMedia.js) and the rows made when it is let go cannot disagree.
+ *
+ * `type` is what the file is added as ('audio' for a sound file, and for a
+ * video let go on an audio row, which brings its sound alone) and `lane` the
+ * row of that kind it was aimed at, none for the Add a new Layer block.
+ *
+ * - Aimed at nothing, everything gets a row of its own below the others of
+ *   its kind, as adding a file always has.
+ * - Aimed at a video row, the picture goes on it and the sound tracks on the
+ *   audio rows from the top down: track 1 on Audio 1, track 2 on Audio 2,
+ *   new rows where there are not enough. The user's second screenshot of
+ *   Sony Vegas ("new track dragged on existing layers"), agreed 2026-12-06.
+ * - Aimed at an audio row, track 1 goes on it and the others on the rows
+ *   below it.
+ * - A locked row takes nothing (V5.5.2): the picture or the first track aimed
+ *   at one gets rows of its own, and a later track passes over one.
+ *
+ * Only the first track starts switched on, agreed 2026-12-06: a recording's
+ * first track is often the whole mix and its second the microphone alone,
+ * and both sounding would be the voice twice. Enabled is the row's, though
+ * (V2.9), so a later track let go onto a row that holds clips takes that
+ * row's, and it is one on a row with nothing on it that starts off.
+ */
+function mediaLanding(type, data, lane) {
+  // The rule itself is the model's (src/timeline.js mediaLanding), where the
+  // tests can reach it.
+  return timelineModel.mediaLanding(layers, type, mediaSoundCount(type, data), lane);
+}
+
+/**
+ * V5.8. The name of one sound track's layer: the file's, and for a file with
+ * more than one track which of them it is, by the file's own name for the
+ * track where it has one ("Mic") and by its number otherwise.
+ */
+function soundLayerName(name, data, stream, count) {
+  if (count < 2) return name;
+  const listed = Array.isArray(data.audioStreams) ? data.audioStreams[stream] : null;
+  const title = listed && listed.title ? listed.title : t('Sound track {n}', { n: stream + 1 });
+  return name + ' [' + title + ']';
+}
+
+// ---- V5.8. The boxes that show where a dragged file would land ----
+//
+// The user, with two screenshots of Sony Vegas: "Check if its possible to
+// regocnize a file already while dragging. If its pure video only show "new"
+// video layer, else also show +1 or +2 new audio layers", "1: new track
+// draged on a new layer, 2: new track dragged on existing layers". One
+// outlined box for each layer the file would make, at the time it would start
+// and as long as it would be: on the row it would go on where that row is
+// there, and stacked under the rows, named, where it would get a new one.
+//
+// A tile dragged from Project Media is a file the app has read, so its boxes
+// are exact. A file dragged in from Explorer is not: Chromium keeps a dragged
+// file's path to itself until it is let go, so nothing of it can be read, and
+// all there is to go by is the kind of file it says it is. Those boxes are a
+// guess (one sound track, no length) and drawn as one, see media.js.
+
+let landingBoxes = [];
+// A guessed box has no length to be as long as: this many pixels, fading out.
+const LANDING_GUESS_PX = 220;
+// A box for a row that is not there yet: its height and the gap to the next.
+const LANDING_NEW_H = 20;
+const LANDING_NEW_GAP = 2;
+
+function clearLandingBoxes() {
+  for (const box of landingBoxes) box.remove();
+  landingBoxes = [];
+}
+
+/**
+ * Draw the boxes for `pieces` (mediaLanding's answer) starting at second `at`.
+ * `duration` is how long each runs, null for a guess. `sounds` is how many
+ * sound tracks the file has, which decides whether a box says which it is.
+ */
+function paintLandingBoxes(pieces, at, duration, sounds) {
+  clearLandingBoxes();
+  if (!pieces.length) return;
+  const lane = timelineLane.getBoundingClientRect();
+  const guess = !(duration > 0);
+  // An empty timeline has no scale yet: the first file fills the ruler.
+  let x0 = 0;
+  let width = lane.width;
+  if (layers.length) {
+    x0 = timelineView.timeToX(tlView, at);
+    width = guess ? LANDING_GUESS_PX : Math.max(2, timelineView.timeToX(tlView, at + duration) - x0);
+  } else if (guess) {
+    width = Math.min(lane.width, LANDING_GUESS_PX);
+  }
+  const make = (piece, label) => {
+    const box = document.createElement('div');
+    box.className = 'media-landing media-landing--' + piece.type;
+    if (guess) box.classList.add('media-landing--guess');
+    if (!piece.enabled) box.classList.add('media-landing--off');
+    if (label) {
+      const text = document.createElement('span');
+      text.className = 'media-landing__label';
+      text.textContent = label;
+      box.appendChild(text);
+    }
+    landingBoxes.push(box);
+    return box;
+  };
+  const trackName = (piece) => (piece.type === 'audio' && sounds > 1 ? t('Sound track {n}', { n: piece.stream + 1 }) : '');
+  const fresh = [];
+  for (const piece of pieces) {
+    const track = timelineStack.querySelector(
+      '.layer-row--' + piece.type + '[data-lane="' + piece.lane + '"] .layer-track');
+    if (!track) {
+      fresh.push(piece);
+      continue;
+    }
+    const box = make(piece, trackName(piece));
+    box.style.left = x0 + 'px';
+    box.style.width = width + 'px';
+    track.appendChild(box);
+  }
+  if (!fresh.length) return;
+  // The rows that are not there yet, under the rows that are: from the top of
+  // the Add a new Layer block down, over whatever is below it, and held
+  // inside the window. Cut off at the two sides of the track area, as a clip
+  // is by its track.
+  const add = timelineStack.querySelector('.layer-add');
+  const top = add ? add.getBoundingClientRect().top : lane.bottom;
+  const tall = fresh.length * LANDING_NEW_H + (fresh.length - 1) * LANDING_NEW_GAP;
+  const y0 = Math.max(lane.top, Math.min(top + 1, window.innerHeight - tall - 2));
+  const left = Math.max(lane.left, lane.left + x0);
+  const right = Math.min(lane.right, lane.left + x0 + width);
+  if (right - left < 2) return;
+  fresh.forEach((piece, i) => {
+    const name = [piece.type === 'audio' ? t('New Audio Layer') : t('New Video Layer'), trackName(piece)]
+      .filter(Boolean).join(', ');
+    const box = make(piece, name);
+    box.classList.add('media-landing--new');
+    box.style.left = left + 'px';
+    box.style.width = (right - left) + 'px';
+    box.style.top = (y0 + i * (LANDING_NEW_H + LANDING_NEW_GAP)) + 'px';
+    box.style.height = LANDING_NEW_H + 'px';
+    document.body.appendChild(box);
+  });
+}
+
 // V4.5. `start` is where it goes on the timeline: a tile dragged down from
 // Project Media lands at the time it was let go at. 0 for everything else.
 function addLayerFromMedia(type, data, lane, start = 0) {
@@ -252,16 +415,23 @@ function addLayerFromMedia(type, data, lane, start = 0) {
   // not instead of it. Everything that asks whether a layer is a picture asks
   // type === 'video' and keeps working; the handful of places that have to know
   // it is one frame rather than a file ask kind.
-  // V5.5.2. A locked row takes nothing: what was let go over it goes onto
-  // a row of its own, as onto the Add a new Layer block.
-  if (lane !== undefined && lane !== null && timelineModel.laneLocked(layers, type, lane)) lane = undefined;
   const image = type === 'video' && !!data.isImage;
-  const paired = type === 'video' && !image && !!data.hasAudio;
-  const groupId = paired ? timelineModel.newGroupId() : null;
+  // V5.8. Which rows it makes and where, see mediaLanding. V5.5.2's rule for a
+  // locked row is in there: what was let go over one goes onto a row of its
+  // own, as onto the Add a new Layer block.
+  const pieces = mediaLanding(type, data, lane);
+  if (!pieces.length) return;
+  const sounds = pieces.filter((p) => p.type === 'audio').length;
+  // One group for the picture and every sound track of it, and for the
+  // tracks of a sound file that has several: they are one recording and
+  // move, cut and trim as one until they are ungrouped.
+  const groupId = pieces.length > 1 ? timelineModel.newGroupId() : null;
+  const name = data.title || String(data.path).split(/[\\/]/).pop();
+  const head = pieces[0];
   const layer = timelineModel.createLayer({
     type,
     kind: image ? 'image' : 'media',
-    name: data.title || String(data.path).split(/[\\/]/).pop(),
+    name: head.type === 'audio' ? soundLayerName(name, data, head.stream, sounds) : name,
     src: data.path,
     start: Math.max(0, Number(start) || 0),
     sourceDuration: duration,
@@ -280,22 +450,26 @@ function addLayerFromMedia(type, data, lane, start = 0) {
     groupId,
     // V2.9.1. The row it was dropped or opened into, when there was one. None
     // is a new row below the others, which is also where its sound goes.
-    lane,
+    lane: head.lane,
+    audioStream: head.stream,
   });
   let next = timelineModel.addLayer(layers, layer);
-  if (paired) {
+  for (const piece of pieces.slice(1)) {
     // The same file, the same place, the same part of it. addLayer puts it at
     // the end of the audio block, which is where an audio row belongs whatever
     // it is grouped with.
     next = timelineModel.addLayer(next, timelineModel.createLayer({
       type: 'audio',
-      name: layer.name,
+      name: soundLayerName(name, data, piece.stream, sounds),
       src: layer.src,
       start: layer.start,
       sourceIn: layer.sourceIn,
       duration: layer.duration,
       sourceDuration: layer.sourceDuration,
       groupId,
+      lane: piece.lane,
+      audioStream: piece.stream,
+      enabled: piece.enabled,
     }));
   }
   // The picture, not the sound: it is the one the eye is on and the one the
@@ -731,6 +905,10 @@ function buildLayerClip(track, layer) {
   // whole path, which is longer than a tooltip usefully is; layer.name is not
   // it either, because a download's title arrives there instead of a filename.
   clip.title = (layer.src || '').split(/[\\/]/).pop();
+  // V5.8. And which of the file's sound tracks, where it is not the first.
+  if (layer.type === 'audio' && timelineModel.audioStreamOf(layer)) {
+    clip.title += ', ' + t('Sound track {n}', { n: timelineModel.audioStreamOf(layer) + 1 });
+  }
   // V3. A generated layer has no file to be named after, so it is named after
   // what it shows.
   if (layer.kind === 'gen') clip.title = genLabel(layer);
@@ -2397,7 +2575,17 @@ function placeAlphaLine(track, clip, layer, x0, from, visible, gripW, box = clip
 // draws from the densest sheet that covers its own second of the source.
 
 const stripCache = new Map();   // src -> { sheets, pending, dead, maxDensity }
-const peakCache = new Map();    // src -> { want, buckets, peaks, pending }
+const peakCache = new Map();    // peakKey(layer) -> { want, buckets, peaks, pending }
+
+/**
+ * V5.8. What a sound layer's waveform is kept under: its file, and which of
+ * the file's sound tracks where that is not the first. The first keeps the
+ * bare path, which is what a Project Media tile looks its picture up by.
+ */
+function peakKey(layer) {
+  const track = timelineModel.audioStreamOf(layer);
+  return track ? layer.src + '|a' + track : layer.src;
+}
 
 // How many windowed sheets one layer holds. The visible span can straddle one
 // boundary and never more than one, so two is enough to draw with and the third
@@ -2549,30 +2737,33 @@ function redrawTimelineSoon() {
 }
 
 async function ensurePeaks(layer, want) {
-  const entry = peakCache.get(layer.src);
+  // V5.8. By the layer's sound track as well as its file.
+  const key = peakKey(layer);
+  const entry = peakCache.get(key);
   if (entry && entry.pending) return;
   if (entry && entry.want >= want) return;
-  peakCache.set(layer.src, { ...(entry || {}), want, pending: true });
+  peakCache.set(key, { ...(entry || {}), want, pending: true });
   try {
-    const result = await window.lwclipper.audioPeaks(layer.src, layer.sourceDuration, want);
+    const result = await window.lwclipper.audioPeaks(layer.src, layer.sourceDuration, want,
+      timelineModel.audioStreamOf(layer));
     if (result.stopped) {
       // V4.12. The analysis was ended on purpose. That used to be taken for
       // a file with no sound and never asked about again; now the clip keeps
       // whatever it drew before and asks once more.
-      peakCache.set(layer.src, { ...(entry || {}), pending: false });
+      peakCache.set(key, { ...(entry || {}), pending: false });
       redrawTimelineSoon();
       return;
     }
     if (!result.ok) {
-      peakCache.set(layer.src, { want: Infinity, pending: false });
+      peakCache.set(key, { want: Infinity, pending: false });
       return;
     }
-    peakCache.set(layer.src, {
+    peakCache.set(key, {
       want, peaks: result.data.peaks, buckets: result.data.buckets, pending: false,
     });
     drawTimeline();
   } catch {
-    peakCache.set(layer.src, { want: Infinity, pending: false });
+    peakCache.set(key, { want: Infinity, pending: false });
   }
 }
 
@@ -2864,7 +3055,7 @@ function drawClipWaveform(layer, ctx, leftX, width, height) {
   // V4.11. By the clip's speed, as the filmstrip is.
   const want = Math.ceil((layer.sourceDuration * tlView.scale) / timelineModel.speedOf(layer));
   ensurePeaks(layer, want);
-  const entry = peakCache.get(layer.src);
+  const entry = peakCache.get(peakKey(layer));
   if (!entry || !entry.peaks) return;
 
   const { peaks, buckets } = entry;

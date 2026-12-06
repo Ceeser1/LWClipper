@@ -51,6 +51,7 @@ const trimmer = require('./src/trimmer');
 const composer = require('./src/composer');
 const renderDevice = require('./src/renderDevice');
 const waveform = require('./src/waveform');
+const audioTracks = require('./src/audioTracks');
 const filmstrip = require('./src/filmstrip');
 const loopScan = require('./src/loopScan');
 const projectFile = require('./src/project');
@@ -683,16 +684,18 @@ app.on('will-quit', () => {
   if (!firstInstance) return;
   waveform.abort();
   filmstrip.abort();
+  // V5.8. A sound track half copied is of no use to the next run either.
+  audioTracks.abort();
   loopScan.release();
   endSession();
   // V5.7.1. Whatever temporary file this run did not get to delete.
   tempFiles.clearOwn();
 });
 
-/** How much the waveforms and thumbnails take up on disk, in bytes. */
+/** How much the waveforms, thumbnails and copied sound tracks take up on disk, in bytes. */
 function derivedCacheBytes() {
   let total = 0;
-  for (const dir of [waveform.peaksPath(), filmstrip.stripPath()]) {
+  for (const dir of [waveform.peaksPath(), filmstrip.stripPath(), audioTracks.tracksPath()]) {
     let names;
     try {
       names = fs.readdirSync(dir);
@@ -745,6 +748,10 @@ ipcMain.handle('tools:clearCache', (_event, ticked) => {
   const derived = derivedCacheBytes();
   waveform.clearPeaks();
   filmstrip.clearStrips();
+  // V5.8. And the sound tracks copied out for the preview. One the open
+  // project is playing stays (Windows keeps an open file); the rest are
+  // copied again when their rows are next shown.
+  audioTracks.clearTracks();
   freed += Math.max(0, derived - derivedCacheBytes());
   // After the delete rather than before: a claim is given up only once the
   // files it named are actually gone, so a clear that fails halfway leaves
@@ -951,6 +958,13 @@ ipcMain.handle('video:compose', async (_event, {
   try {
     const hasVideo = (layers || []).some((l) => l.type === 'video' && l.enabled && l.src);
     const format = containerFor(destination, !hasVideo);
+    // V5.8. A sound that plays a later sound track of a file that no longer
+    // has one, said by name before ffmpeg says it in its own words.
+    const gone = composer.missingSoundTracks(layers || [], trimmer.probeMedia);
+    if (gone.length) {
+      throw new Error(t('{name} plays sound track {n} of its file, which the file does not have. Switch that layer off or remove the clip to export.',
+        { name: gone[0].name, n: gone[0].track + 1 }));
+    }
     // V5.4. And what each video file's colours are to be read as.
     const sources = composer.sourceColours(layers || [],
       composer.sourceSizes(layers || [], trimmer.probeMedia), trimmer.probeMedia);
@@ -987,15 +1001,26 @@ ipcMain.handle('video:compose', async (_event, {
 // V4.12. `stopped` says the analysis was ended on purpose, by a newer request
 // for the same file or by a clear, which is not the same answer as a file
 // with no sound in it: the window may ask again, and does.
-ipcMain.handle('audio:peaks', async (_event, { filePath, duration, buckets }) => {
+ipcMain.handle('audio:peaks', async (_event, { filePath, duration, buckets, stream }) => {
   try {
-    return { ok: true, data: await waveform.peaksFor(filePath, duration, buckets) };
+    return { ok: true, data: await waveform.peaksFor(filePath, duration, buckets, stream) };
   } catch (e) {
     return { ok: false, error: String(e.message || e), stopped: !!(e && e.stopped) };
   }
 });
 
 ipcMain.handle('audio:abortPeaks', () => waveform.abort());
+
+// V5.8. The file the preview plays one sound track of a file from: the file
+// itself when it has only the one, and otherwise that track as a file of its
+// own (src/audioTracks.js).
+ipcMain.handle('audio:track', async (_event, { filePath, stream }) => {
+  try {
+    return { ok: true, file: await audioTracks.playableFor(filePath, stream, trimmer.probeMedia) };
+  } catch (e) {
+    return { ok: false, error: String(e.message || e), stopped: !!(e && e.stopped) };
+  }
+});
 
 // Thumbnails for one timeline clip. Returns the sheet as a path; the renderer
 // turns it into a file URL and draws sub-rectangles out of it.
@@ -1039,13 +1064,13 @@ ipcMain.handle('dialog:openAudio', async () => {
   if (result.canceled || !result.filePaths.length) return { ok: false, cancelled: true };
 
   const filePath = result.filePaths[0];
-  const { duration, hasAudio } = trimmer.probeMedia(filePath);
+  const { duration, hasAudio, audioDefault } = trimmer.probeMedia(filePath);
   if (!duration || !hasAudio) {
     return { ok: false, error: 'That file has no audio track ffmpeg can read.' };
   }
   return {
     ok: true,
-    data: { path: filePath, name: path.basename(filePath), duration },
+    data: { path: filePath, name: path.basename(filePath), duration, audioDefault },
   };
 });
 
@@ -1158,7 +1183,7 @@ function describeMedia(filePath) {
   // having to know what a .lwc is, and it replaces the only thing they used to
   // get, which was ffprobe failing to find a duration in a JSON file.
   if (ext === '.' + PROJECT_EXT) return { ok: false, project: true, path: filePath };
-  const { duration, hasAudio, width, height, fps, videoCodec, audioCodec, audioBitrate } =
+  const { duration, hasAudio, width, height, fps, videoCodec, audioCodec, audioBitrate, audioStreams, audioDefault } =
     trimmer.probeMedia(filePath);
   // V2.3. A still has no duration, and until now that was the app's whole
   // definition of media: ffprobe reports no format duration for a png or a jpg,
@@ -1190,6 +1215,10 @@ function describeMedia(filePath) {
       isAudio,
       isImage,
       hasAudio,
+      // V5.8. Each of its sound tracks: the timeline gives every one a row.
+      audioStreams: isImage ? [] : audioStreams,
+      // And the one of them Easy mode hears, see trimmer.probeMedia.
+      audioDefault: isImage ? 0 : audioDefault,
       width,
       height,
       // Advanced editing seeds the project's frame rate from its first source,

@@ -1865,11 +1865,46 @@ function addPlayer(layer) {
     }
   }
   applyPlayerGain(layer);
-  window.lwclipper.fileUrl(layer.src).then((url) => {
+  playerFile(layer).then((file) => (file ? window.lwclipper.fileUrl(file) : null)).then((url) => {
     // The row may have gone while the path was crossing to the main process.
-    if (players.get(layer.id) !== entry) return;
+    if (!url || players.get(layer.id) !== entry) return;
     a.src = url;
   });
+}
+
+/**
+ * V5.8. The file a sound layer's player is given, asked of the main process
+ * (src/audioTracks.js): the layer's own file when that has one sound track,
+ * and otherwise the layer's track as a file of its own, copied out of the
+ * source once and kept. A player handed a whole file with several tracks
+ * plays the one the file marks as its default, which need not be the layer's.
+ * Until a copy has come back the row is silent, a second or two the first
+ * time a file is used.
+ *
+ * When it cannot be made: the first track falls back to the file itself, as
+ * every sound played until 5.8, and a later one is silent in the preview,
+ * said once in the status line. The export reads every track from the source
+ * and is not affected.
+ */
+const trackFailures = new Set();
+async function playerFile(layer) {
+  const track = timelineModel.audioStreamOf(layer);
+  let result = null;
+  try {
+    result = await window.lwclipper.audioTrack(layer.src, track);
+    // Stopped by a Clear cache that ran meanwhile: asked once more.
+    if (result && result.stopped) result = await window.lwclipper.audioTrack(layer.src, track);
+  } catch {
+    result = null;
+  }
+  if (result && result.ok) return result.file;
+  if (!track) return layer.src;
+  const key = layer.src + '|' + track;
+  if (!trackFailures.has(key)) {
+    trackFailures.add(key);
+    setStatus('Sound track {n} of {name} could not be read for the preview.', { n: track + 1, name: layer.name || '' });
+  }
+  return null;
 }
 
 /** One player per audio layer: made when a layer appears, let go when it goes. */

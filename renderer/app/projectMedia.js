@@ -190,6 +190,7 @@ async function addMediaFiles(paths) {
       continue;
     }
     projectMedia.push(mediaEntryFromData(result.data));
+    noteMediaInfo(result.data);
     added += 1;
   }
   if (added) {
@@ -658,6 +659,71 @@ function paintMediaTarget(target) {
   mediaDropLine.hidden = !target || target.x === null;
   if (target && target.x !== null) mediaDropLine.style.left = target.x + 'px';
   document.body.classList.toggle('media-dragging--nowhere', !!mediaDrag && !target);
+  paintMediaLanding(target);
+}
+
+// ---- V5.8. What a dragged tile would make, shown before it is let go ----
+
+// What describeMedia said of each file, by path: read when a file joins the
+// list and again at the start of every drag of its tile. Only for the boxes;
+// the drop itself asks afresh, as it always has.
+const mediaInfo = new Map();
+
+function noteMediaInfo(data) {
+  if (data && data.path) mediaInfo.set(mediaKey(data.path), data);
+}
+
+/**
+ * What is known of a tile's file while it is dragged: describeMedia's answer
+ * when there is one, and until it arrives what the tile itself says, with one
+ * sound track taken for a video (the usual case, put right a moment later).
+ */
+function mediaDragData(entry) {
+  const known = mediaInfo.get(mediaKey(entry.src));
+  if (known) return known;
+  return {
+    path: entry.src,
+    isImage: entry.type === 'image',
+    isAudio: entry.type === 'audio',
+    width: entry.type === 'audio' ? 0 : 1,
+    hasAudio: entry.type !== 'image',
+    duration: entry.type === 'image' ? timelineModel.IMAGE_SECONDS : entry.duration,
+  };
+}
+
+/**
+ * What a file let go on `target` is added as: `{ want, lane }`, lane null for
+ * a row of its own, or `{ error }` where the row cannot take it. A video let
+ * go on an audio row brings its sound alone, as a file dropped there from
+ * outside does; a sound let go on a video row gets audio rows of its own.
+ */
+function mediaDropPlan(data, target) {
+  const sound = data.isAudio || (!data.isImage && !(data.width > 0));
+  if (target.type === 'video') return sound ? { want: 'audio', lane: null } : { want: 'video', lane: target.lane };
+  if (target.type === 'audio') {
+    if (data.isImage) return { error: t('An image has no sound to put on an audio track.') };
+    if (!sound && !data.hasAudio) return { error: t('That file has no audio track ffmpeg can read.') };
+    return { want: 'audio', lane: target.lane };
+  }
+  return { want: sound ? 'audio' : 'video', lane: null };
+}
+
+/** The boxes for the tile being dragged, where it would land now (clips.js). */
+function paintMediaLanding(target) {
+  const plan = mediaDrag && mediaDrag.started && target
+    ? mediaDropPlan(mediaDragData(mediaDrag.entry), target)
+    : null;
+  // The tile's picture rides under the pointer until the boxes take over:
+  // over the timeline they are what says where it goes, and the picture
+  // would lie on top of their left ends, which is where their names are.
+  if (mediaDrag && mediaDrag.ghost) mediaDrag.ghost.hidden = !!plan && !plan.error;
+  if (!plan || plan.error) {
+    clearLandingBoxes();
+    return;
+  }
+  const data = mediaDragData(mediaDrag.entry);
+  const pieces = mediaLanding(plan.want, data, plan.lane === null ? undefined : plan.lane);
+  paintLandingBoxes(pieces, target.at, Math.max(0, Number(data.duration) || 0), mediaSoundCount(plan.want, data));
 }
 
 function startMediaDrag(evt, entry, tile) {
@@ -681,6 +747,15 @@ function startMediaDrag(evt, entry, tile) {
       document.body.appendChild(ghost);
       mediaDrag.ghost = ghost;
       document.body.classList.add('media-dragging');
+      // V5.8. The file read once more as the drag begins, for the boxes: how
+      // many sound tracks it has is not something the tile keeps, and the
+      // file may have changed since it was added.
+      const drag = mediaDrag;
+      window.lwclipper.describeMedia(entry.src).then((result) => {
+        if (!result || !result.ok) return;
+        noteMediaInfo(result.data);
+        if (mediaDrag === drag && drag.target) paintMediaLanding(drag.target);
+      }).catch(() => {});
     }
     mediaDrag.ghost.style.left = (ev.clientX + 12) + 'px';
     mediaDrag.ghost.style.top = (ev.clientY + 12) + 'px';
@@ -735,27 +810,14 @@ async function dropMediaOnTimeline(entry, target) {
     return;
   }
   const data = result.data;
-  const sound = data.isAudio || (!data.isImage && !(data.width > 0));
-  let want;
-  let lane = target.lane;
-  if (target.type === 'video') {
-    want = sound ? 'audio' : 'video';
-    if (sound) lane = null;
-  } else if (target.type === 'audio') {
-    if (data.isImage) {
-      reportFailure({ error: t('An image has no sound to put on an audio track.') });
-      return;
-    }
-    if (!sound && !data.hasAudio) {
-      reportFailure({ error: t('That file has no audio track ffmpeg can read.') });
-      return;
-    }
-    want = 'audio';
-  } else {
-    want = sound ? 'audio' : 'video';
-    lane = null;
+  noteMediaInfo(data);
+  // V5.8. The same answer the boxes were drawn from, see mediaDropPlan.
+  const plan = mediaDropPlan(data, target);
+  if (plan.error) {
+    reportFailure({ error: plan.error });
+    return;
   }
-  addLayerFromMedia(want, data, lane === null ? undefined : lane, target.at);
+  addLayerFromMedia(plan.want, data, plan.lane === null ? undefined : plan.lane, target.at);
 }
 
 drawProjectMedia();

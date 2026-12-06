@@ -1787,6 +1787,74 @@ body.layer-trimming .playhead--timeline {
   pointer-events: none;
 }
 
+/* V5.8. Where a dragged file would land: one box for each layer it would
+   make, in the colour of the row it is for, on that row. Solid where the file
+   has been read and the box is exact; dashed and fading out where it is a
+   guess with no length (a file dragged in from outside, which cannot be read
+   until it is let go). Dimmer for a sound track that would start switched
+   off. */
+.media-landing {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  z-index: 4;
+  box-sizing: border-box;
+  /* Bright, and edged in dark on both sides: it has to read over a row of
+     thumbnails as well as over an empty one. */
+  border: 2px solid #c9d8f7;
+  border-radius: 3px;
+  background: rgba(201, 216, 247, 0.22);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.media-landing--audio {
+  border-color: #c4f0cf;
+  background: rgba(196, 240, 207, 0.22);
+}
+
+.media-landing--guess {
+  border-style: dashed;
+  -webkit-mask-image: linear-gradient(to right, #000 55%, transparent);
+  mask-image: linear-gradient(to right, #000 55%, transparent);
+}
+
+.media-landing--off {
+  opacity: 0.55;
+}
+
+.media-landing__label {
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 10px;
+  line-height: 14px;
+  color: #eef2fa;
+  white-space: nowrap;
+}
+
+.media-landing--new .media-landing__label {
+  background: none;
+}
+
+/* A box for a row the drop would make, which has no row to be on yet: under
+   the rows, over whatever is there, placed by script against the window. */
+.media-landing--new {
+  position: fixed;
+  top: auto;
+  bottom: auto;
+  z-index: 69;
+  background: rgba(30, 34, 46, 0.92);
+}
+
+.media-landing--new.media-landing--audio {
+  background: rgba(28, 40, 33, 0.92);
+}
+
 /* The two edge grips. Over the art rather than beside it, so trimming does not
    cost the clip any width, and above it in the stack so a press on the first
    few pixels is a trim and not a move. Their width is set in script: a clip too

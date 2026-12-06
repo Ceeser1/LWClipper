@@ -822,5 +822,8 @@
   "Advanced mode": "Advanced mode",
   "Expert mode": "Expert mode",
   "Drag right to fade this layer in.": "Drag right to fade this layer in.",
-  "Drag left to fade this layer out.": "Drag left to fade this layer out."
+  "Drag left to fade this layer out.": "Drag left to fade this layer out.",
+  "Sound track {n}": "Sound track {n}",
+  "Sound track {n} of {name} could not be read for the preview.": "Sound track {n} of {name} could not be read for the preview.",
+  "{name} plays sound track {n} of its file, which the file does not have. Switch that layer off or remove the clip to export.": "{name} plays sound track {n} of its file, which the file does not have. Switch that layer off or remove the clip to export."
 }

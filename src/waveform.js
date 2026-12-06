@@ -37,12 +37,24 @@ function peaksDir() {
 // Size and mtime are in the key so that a file replaced at the same path is
 // re-analysed rather than served a stale waveform, and the bucket count so that
 // a coarse entry is not served where a finer one was asked for.
-function cachePathFor(filePath, buckets) {
+//
+// V5.8. And the sound track, where it is not the file's first. The first
+// keeps the key it always had, with the mark that says which track it was
+// read from: until 5.8 ffmpeg chose the track, and it chooses the one with
+// the most channels, so an entry from before may be of another track than
+// the one that plays.
+function cachePathFor(filePath, buckets, stream = 0) {
   const st = fs.statSync(filePath);
   const key = crypto.createHash('sha1')
-    .update([filePath.toLowerCase(), st.size, Math.round(st.mtimeMs), buckets, RATE].join('|'))
+    .update([filePath.toLowerCase(), st.size, Math.round(st.mtimeMs), buckets, RATE, 'a' + streamOf(stream)].join('|'))
     .digest('hex');
   return path.join(peaksDir(), key + '.json');
+}
+
+/** A sound track's number as ffmpeg counts them: a whole number from 0. */
+function streamOf(stream) {
+  const n = Number(stream);
+  return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
 // One analysis at a time, in the order they were asked for.
@@ -125,7 +137,17 @@ function clearPeaks() {
   return removed;
 }
 
-function decodePeaks(filePath, duration, buckets) {
+/** The ffmpeg arguments that read one sound track of a file as raw samples. */
+function decodeArgs(filePath, stream = 0) {
+  return [
+    '-hide_banner', '-loglevel', 'error', '-nostdin',
+    '-i', filePath,
+    '-map', '0:a:' + streamOf(stream),
+    '-vn', '-ac', '1', '-ar', String(RATE), '-f', 's16le', '-',
+  ];
+}
+
+function decodePeaks(filePath, duration, buckets, stream = 0) {
   return new Promise((resolve, reject) => {
     const ffmpeg = toolPaths.findFfmpeg();
     if (!ffmpeg) return reject(new Error('ffmpeg.exe was not found alongside the app.'));
@@ -137,11 +159,10 @@ function decodePeaks(filePath, duration, buckets) {
     const seen = new Uint8Array(buckets);
 
     // -vn is what makes this cheap: the video stream is never decoded.
-    const child = spawn(ffmpeg, [
-      '-hide_banner', '-loglevel', 'error', '-nostdin',
-      '-i', filePath,
-      '-vn', '-ac', '1', '-ar', String(RATE), '-f', 's16le', '-',
-    ], { windowsHide: true });
+    // V5.8. The track is named. Left to itself ffmpeg reads the one with the
+    // most channels, which in a file with a stereo track and a 5.1 track
+    // after it is not the one the preview plays or the export mixes.
+    const child = spawn(ffmpeg, decodeArgs(filePath, stream), { windowsHide: true });
     currentChild = child;
 
     let index = 0;
@@ -214,9 +235,10 @@ function bucketsFor(duration, want) {
 // V4.12. A request that was stopped, by a newer one for the same file or by
 // abort(), throws an error whose `stopped` is true. That is not "no sound":
 // the caller may ask again.
-async function peaksFor(filePath, duration, want = 0) {
+async function peaksFor(filePath, duration, want = 0, stream = 0) {
   const buckets = bucketsFor(duration, want);
-  const cacheFile = cachePathFor(filePath, buckets);
+  const track = streamOf(stream);
+  const cacheFile = cachePathFor(filePath, buckets, track);
   try {
     const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
     if (Array.isArray(cached.peaks) && cached.peaks.length === buckets * 2) {
@@ -228,10 +250,13 @@ async function peaksFor(filePath, duration, want = 0) {
 
   // A finer waveform of this same file makes the one being read pointless.
   // Any other file is another clip's and is wanted as much as this one.
-  if (currentChild && currentFile === filePath) abort();
+  // V5.8. And the same track of it: another track of the file is another
+  // row's waveform.
+  const reading = filePath + '|' + track;
+  if (currentChild && currentFile === reading) abort();
   const peaks = await enqueue(() => {
-    currentFile = filePath;
-    return decodePeaks(filePath, duration, buckets);
+    currentFile = reading;
+    return decodePeaks(filePath, duration, buckets, track);
   });
   try {
     fs.writeFileSync(cacheFile, JSON.stringify({ buckets, rate: RATE, peaks }));
@@ -249,5 +274,5 @@ function stoppedError() {
 }
 
 module.exports = {
-  peaksFor, peaksPath, abort, enqueue, clearPeaks, bucketsFor, stoppedError, BUCKETS, MAX_BUCKETS,
+  peaksFor, peaksPath, abort, enqueue, clearPeaks, bucketsFor, stoppedError, decodeArgs, BUCKETS, MAX_BUCKETS,
 };

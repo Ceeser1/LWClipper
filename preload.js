@@ -34,8 +34,13 @@ contextBridge.exposeInMainWorld('lwclipper', {
   pickMedia: () => ipcRenderer.invoke('dialog:pickMedia'),
   toggleFullscreen: () => ipcRenderer.invoke('window:toggleFullscreen'),
   mediaPoster: (filePath, duration) => ipcRenderer.invoke('media:poster', { filePath, duration }),
-  audioPeaks: (filePath, duration, buckets) =>
-    ipcRenderer.invoke('audio:peaks', { filePath, duration, buckets }),
+  // V5.8. `stream` is which of the file's sound tracks, 0 (the first) when
+  // left out.
+  audioPeaks: (filePath, duration, buckets, stream) =>
+    ipcRenderer.invoke('audio:peaks', { filePath, duration, buckets, stream }),
+  // V5.8. A sound track other than the file's first as a file of its own,
+  // which is what the preview can play.
+  audioTrack: (filePath, stream) => ipcRenderer.invoke('audio:track', { filePath, stream }),
   abortAudioPeaks: () => ipcRenderer.invoke('audio:abortPeaks'),
   filmstrip: (filePath, duration, tiles, at) =>
     ipcRenderer.invoke('video:filmstrip', { filePath, duration, tiles, at }),
